@@ -1,0 +1,171 @@
+{
+  "time_utc": "2026-11-30T21:39:29.412891+00:00",
+  "baseline_commit": "6edac31",
+  "method": "Read existing resident timing fields only; no transcript, audio recording, new synthesis or remote request. CPU deltas of existing parent and descendants divided by logical CPUs. 30 one-second samples; summed RSS can double-count shared pages. Capture remains active.",
+  "live_turns": [
+    {
+      "session_id": "0:1",
+      "turn_id": "0:1:2",
+      "end_detection_seconds": 1.2585625078063458,
+      "stt_finalize_seconds": 0.625,
+      "interpretation_seconds": 0,
+      "validation_context_seconds": 0,
+      "tts_preparation_seconds": 0.0,
+      "tts_first_chunk_seconds": 0.014999999897554517,
+      "tts_cache_hit": true,
+      "end_to_playback_seconds": 1.9295625078957528,
+      "segmentation_end_reason": "silence"
+    },
+    {
+      "session_id": "0:1",
+      "turn_id": "0:1:3",
+      "end_detection_seconds": 1.213562505086884,
+      "stt_finalize_seconds": 0.5160000000614673,
+      "interpretation_seconds": 0.0011036999057978392,
+      "validation_context_seconds": 0.00046779983676970005,
+      "tts_preparation_seconds": 0.0,
+      "tts_first_chunk_seconds": 1.828999999910593,
+      "tts_cache_hit": false,
+      "end_to_playback_seconds": 3.604562505148351,
+      "segmentation_end_reason": "silence"
+    },
+    {
+      "session_id": "0:1",
+      "turn_id": "0:1:4",
+      "end_detection_seconds": 1.2135625120718032,
+      "stt_finalize_seconds": 0.4529999999795109,
+      "interpretation_seconds": 1.8837252999655902,
+      "validation_context_seconds": 0.0006587000098079443,
+      "tts_preparation_seconds": 0.0,
+      "tts_first_chunk_seconds": 1.0940000000409782,
+      "tts_cache_hit": false,
+      "end_to_playback_seconds": 4.666562512051314,
+      "segmentation_end_reason": "silence"
+    },
+    {
+      "session_id": "0:1",
+      "turn_id": "0:1:5",
+      "end_detection_seconds": 1.237562513211742,
+      "stt_finalize_seconds": 0.7029999999795109,
+      "interpretation_seconds": 1.9671322000212967,
+      "validation_context_seconds": 0.0009631998836994171,
+      "tts_preparation_seconds": 0.0,
+      "tts_first_chunk_seconds": 0.796000000089407,
+      "tts_cache_hit": false,
+      "end_to_playback_seconds": 4.737562513211742,
+      "segmentation_end_reason": "silence"
+    },
+    {
+      "session_id": "0:1",
+      "turn_id": "0:1:6",
+      "end_detection_seconds": 1.2445625052787364,
+      "stt_finalize_seconds": 0.34300000010989606,
+      "interpretation_seconds": 0,
+      "validation_context_seconds": 0,
+      "tts_preparation_seconds": 0.0,
+      "tts_first_chunk_seconds": 0.9069999998901039,
+      "tts_cache_hit": false,
+      "end_to_playback_seconds": 2.5095625054091215,
+      "segmentation_end_reason": "silence"
+    },
+    {
+      "session_id": "3:2",
+      "turn_id": "3:2:1",
+      "end_detection_seconds": 0.020625010365620255,
+      "stt_finalize_seconds": 3.3280000002123415,
+      "interpretation_seconds": 1.6203628999646753,
+      "validation_context_seconds": 0.0003320998512208462,
+      "tts_preparation_seconds": 0.0,
+      "tts_first_chunk_seconds": 1.1400000001303852,
+      "tts_cache_hit": false,
+      "end_to_playback_seconds": 6.14562501036562,
+      "segmentation_end_reason": "max_duration"
+    }
+  ],
+  "state_transitions": [
+    {
+      "state": "DORMANT",
+      "reason": "resources_ready"
+    },
+    {
+      "state": "AWAKE",
+      "reason": "wakeword"
+    },
+    {
+      "state": "DORMANT",
+      "reason": "inactivity"
+    },
+    {
+      "state": "PAUSED",
+      "reason": "suspend"
+    },
+    {
+      "state": "DEGRADED",
+      "reason": "power_resume"
+    },
+    {
+      "state": "DORMANT",
+      "reason": "resources_ready"
+    },
+    {
+      "state": "DEGRADED",
+      "reason": "power_resume"
+    },
+    {
+      "state": "DORMANT",
+      "reason": "resources_ready"
+    },
+    {
+      "state": "AWAKE",
+      "reason": "wakeword"
+    },
+    {
+      "state": "DORMANT",
+      "reason": "inactivity"
+    },
+    {
+      "state": "DEGRADED",
+      "reason": "devices_changed"
+    },
+    {
+      "state": "DORMANT",
+      "reason": "resources_ready"
+    }
+  ],
+  "idle": {
+    "duration_seconds": 30.597350700059906,
+    "samples": 30,
+    "logical_cpus": 16,
+    "initial_state": "DORMANT",
+    "activity_during_sampling": [],
+    "cpu_mean_machine_percent": 0.6574647023676184,
+    "cpu_max_machine_percent": 0.9615869372832506,
+    "rss_tree_min_mib": 105.875,
+    "rss_tree_max_mib": 105.9921875,
+    "final_processes": 4,
+    "final_process_names": [
+      "pythonw.exe",
+      "pythonw.exe",
+      "jarvis-wakeword.exe",
+      "conhost.exe"
+    ],
+    "voice_worker_present_at_followup": false
+  },
+  "limitations": [
+    "Small observational series, not a controlled comparison or percentile estimate.",
+    "End-to-playback is measured from estimated capture-callback end, excluding hardware input latency.",
+    "Some turns include remote interpretation; routes cannot be inferred from spoken text because transcripts were not inspected.",
+    "Cancellation tests are offline; physical cancellation remains pending.",
+    "No GPU, game FPS or prolonged idle measurement.",
+    "The final observed turn ended at the configured speech duration cap (max_duration), not ordinary silence; its 6.146-second delay must not be treated as a normal short-command benchmark."
+  ],
+  "offline_checks": {
+    "passed": 49,
+    "selection": [
+      "tests/test_elevenlabs_tts.py",
+      "tests/test_remote_tts_worker.py",
+      "tests/test_voice_control.py",
+      "tests/test_next_voice.py"
+    ]
+  }
+}
