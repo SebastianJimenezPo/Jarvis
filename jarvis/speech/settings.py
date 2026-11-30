@@ -37,6 +37,11 @@ class VoiceConfig:
     remote_stt_enabled: bool = False
     remote_stt_free_tier: bool = False
     remote_stt_timeout_seconds: float = 8.0
+    tts_backend: str = 'piper'
+    elevenlabs_voice_id: str = ''
+    remote_tts_enabled: bool = False
+    remote_tts_free_tier: bool = False
+    remote_tts_timeout_seconds: float = 12.0
 
     def validate(self):
         for name, value in asdict(self).items():
@@ -47,6 +52,15 @@ class VoiceConfig:
             raise ValueError("Versión o motor de voz inválido")
         if self.dialogue_profile not in ('legacy','next') or self.next_reasoning not in ('low','medium'):
             raise ValueError('Perfil de diálogo inválido')
+        if self.tts_backend not in ('piper','elevenlabs'):
+            raise ValueError('Proveedor TTS inválido')
+        if self.tts_backend == 'elevenlabs':
+            import re
+            if (self.dialogue_profile != 'next' or not self.remote_tts_enabled or not self.remote_tts_free_tier
+                or not re.fullmatch(r'[A-Za-z0-9_-]{1,64}',self.elevenlabs_voice_id)):
+                raise ValueError('ElevenLabs requiere Next, voz explícita y permiso TTS con cuenta Free')
+        if not .01 <= self.remote_tts_timeout_seconds <= 30:
+            raise ValueError('Tiempo TTS fuera de rango')
         if self.engine.startswith('groq-') and (self.dialogue_profile!='next' or not self.remote_stt_enabled or not self.remote_stt_free_tier):
             raise ValueError('STT remoto requiere perfil Next y permiso explícito de audio y cuenta Free')
         for field, low, high in [("first_wait_seconds",1,60),("followup_seconds",1,120),

@@ -37,7 +37,14 @@ def main():
     parser.add_argument('--next-stt',choices=['moonshine-small','moonshine-tiny','whisper-base','whisper-small','groq-whisper-turbo','groq-whisper-large'],help='Temporary Next STT override; does not save voice.json')
     parser.add_argument('--allow-audio-upload',action='store_true',help='Allow only completed post-activation command audio to Groq STT')
     parser.add_argument('--stt-timeout',type=float,default=8.0)
+    parser.add_argument('--elevenlabs-voice',help='Explicit account voice ID; temporary override')
+    parser.add_argument('--allow-remote-tts',action='store_true',help='Send assistant response text to ElevenLabs')
+    parser.add_argument('--elevenlabs-free-tier',action='store_true')
+    parser.add_argument('--tts-timeout',type=float,default=12.0)
     args = parser.parse_args()
+    if any((args.elevenlabs_voice,args.allow_remote_tts,args.elevenlabs_free_tier)) and not (
+        args.profile=='next' and args.elevenlabs_voice and args.allow_remote_tts and args.elevenlabs_free_tier):
+        parser.error('ElevenLabs requiere --profile next, --elevenlabs-voice, --allow-remote-tts y --elevenlabs-free-tier.')
     if args.next_stt and args.profile!='next':parser.error('--next-stt requiere --profile next.')
     if (args.allow_remote or args.free_tier or args.allow_audio_upload) and (args.profile!='next' or not args.free_tier or not (args.allow_remote or args.allow_audio_upload)):
         parser.error('Next remoto requiere perfil Next, permiso específico y --free-tier.')
@@ -63,7 +70,10 @@ def main():
                 next_reasoning=args.next_reasoning,next_timeout_seconds=args.next_timeout,
                 engine=args.next_stt or load_voice(root).engine,remote_stt_enabled=args.allow_audio_upload,
                 remote_stt_free_tier=args.free_tier and args.allow_audio_upload,
-                remote_stt_timeout_seconds=args.stt_timeout).validate()
+                remote_stt_timeout_seconds=args.stt_timeout,
+                tts_backend='elevenlabs' if args.elevenlabs_voice else 'piper',
+                elevenlabs_voice_id=args.elevenlabs_voice or '',remote_tts_enabled=args.allow_remote_tts,
+                remote_tts_free_tier=args.elevenlabs_free_tier,remote_tts_timeout_seconds=args.tts_timeout).validate()
         logger.setLevel("DEBUG" if args.debug else config.log_level)
         if args.enable_intelligence or args.disable_intelligence or args.set_llm or args.set_semantic:
             from .intelligence.settings import load_intelligence,save_intelligence

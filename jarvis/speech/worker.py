@@ -14,6 +14,7 @@ def voice_worker(inbox,outbox,cancel,root,config):
     from .recognition import make_engine,TranscriptManager,SpeechRecognitionError
     from .piper_adapter import PiperAdapter
     from .synthesis import make_synthesizer
+    from .elevenlabs_adapter import SynthesisError
     from jarvis.audio.vad import SpeechActivityDetector
     from jarvis.audio.turn_segmenter import SpeechTurnSegmenter
     from jarvis.audio.playback import SpeechPlaybackManager
@@ -59,7 +60,7 @@ def voice_worker(inbox,outbox,cancel,root,config):
                 load_start=time.monotonic()
                 if command[0]=='test_tts':
                     if tts is None:
-                        tts=make_synthesizer(root,config,piper_factory=PiperAdapter)
+                        tts=make_synthesizer(root,config,piper_factory=PiperAdapter,cancelled=cancel.is_set)
                         tts.load()
                     state('SPEAKING')
                     SpeechPlaybackManager(config.output_device).play(tts.synthesize('Hola. El motor de voz de Jarvis está funcionando.'),cancel,emit)
@@ -217,9 +218,10 @@ def voice_worker(inbox,outbox,cancel,root,config):
                                 state('SPEAKING')
                                 t0=time.monotonic()
                                 if tts is None:
-                                    tts=make_synthesizer(root,config,piper_factory=PiperAdapter)
+                                    tts=make_synthesizer(root,config,piper_factory=PiperAdapter,cancelled=cancel.is_set)
                                     tts.load()
-                                latencies['piper_preparation_seconds']=time.monotonic()-t0
+                                latencies['tts_preparation_seconds']=time.monotonic()-t0
+                                if config.tts_backend=='piper':latencies['piper_preparation_seconds']=latencies['tts_preparation_seconds']
                                 synthesis_start=time.monotonic()
                                 emit('synthesis_started')
                                 first=[True]
@@ -228,7 +230,9 @@ def voice_worker(inbox,outbox,cancel,root,config):
                                     for chunk in tts.synthesize(reply.text):
                                         if not publishable():return
                                         if first[0]:
-                                            latencies['piper_first_chunk_seconds']=time.monotonic()-synthesis_start
+                                            latencies['tts_first_chunk_seconds']=time.monotonic()-synthesis_start
+                                            if config.tts_backend=='piper':latencies['piper_first_chunk_seconds']=latencies['tts_first_chunk_seconds']
+                                            latencies['tts_cache_hit']=bool(getattr(tts,'last_metrics',{}).get('cache_hit',False))
                                             emit('synthesis_first_chunk',seconds=time.monotonic()-t0)
                                             first[0]=False
                                         yield chunk
@@ -258,9 +262,11 @@ def voice_worker(inbox,outbox,cancel,root,config):
                 if stt:
                     stt.cancel_turn()
             except Exception as exc:
-                emit('voice_error',error=(f'{type(exc).__name__}: fallo del perfil Next' if config.dialogue_profile=='next' else f'{type(exc).__name__}: {exc}'))
+                emit('voice_error',error=('TTS: '+exc.code if isinstance(exc,SynthesisError) else f'{type(exc).__name__}: fallo del perfil Next' if config.dialogue_profile=='next' else f'{type(exc).__name__}: {exc}'))
                 if stt:
                     stt.unload()
+                if tts:tts.unload()
+                if provider is not None and hasattr(provider,'end_session'):provider.end_session()
                 stt=vad=tts=None
     finally:
         if stt:

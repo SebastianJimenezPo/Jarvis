@@ -2,7 +2,7 @@
 
 Repositorio público: [SebastianJimenezPo/Jarvis](https://github.com/SebastianJimenezPo/Jarvis). Rama de desarrollo: `phase-3-2-jarvis-next`. Cada cambio terminado se comprueba, confirma y publica; la base `phase-3-intelligence` se conserva.
 
-**Dirección vigente — 30 de noviembre de 2026:** [arquitectura híbrida](docs/hybrid_voice_architecture.md), [entrega del Bloque A y base B](docs/hybrid_voice_delivery_2026_11_30.md). STT Groq Whisper seleccionable con permiso específico de audio; inteligencia Groq 120B Medium y residente conservados. Piper es transitorio. Las herramientas siguen simuladas: la ejecución real de volumen y la voz nueva requieren bloques posteriores. No se habilitaron pagos.
+**Dirección vigente — 30 de noviembre de 2026:** [arquitectura híbrida](docs/hybrid_voice_architecture.md), [entrega del Bloque A y base B](docs/hybrid_voice_delivery_2026_11_30.md). STT Groq Whisper seleccionable con permiso específico de audio; inteligencia Groq 120B Medium y residente conservados. [Base del Bloque C](docs/elevenlabs_voice_setup.md): ElevenLabs Flash v2.5 optativo, muestras y caché de frases fijas. La cuenta y la voz nueva siguen pendientes de validación real; Piper permanece como opción transitoria. Las herramientas siguen simuladas. No se habilitaron pagos.
 
 Para la prueba humana de STT remoto, consulta la [guía breve](docs/groq_stt_first_test.md). La comparación sintética inicial no justifica cambiar el motor habitual (Moonshine 0/8, Turbo 1/8 transcripciones exactas). Se conservaron los fallos y no se subió audio personal.
 
@@ -77,4 +77,4 @@ Los resultados actuales están en el [informe de Fase 3.1](docs/phase_3_1.md) y 
 - [Visión](docs/vision.md) y [fases posteriores](docs/future_roadmap.md)
 - [Documento original del usuario](docs/project_spec.md)
 
-Datos modificables: `%LOCALAPPDATA%\JarvisCore`. Modelos, referencia acústica, configuración, registros y diagnósticos se guardan localmente. El audio y contexto conversacional permanecen en RAM; los registros de texto están deshabilitados por defecto. La inteligencia usa HTTP exclusivamente loopback con Ollama; las descargas requieren ejecutar el instalador explícitamente.
+Datos modificables: `%LOCALAPPDATA%\JarvisCore`. Modelos, referencia acústica, configuración, registros y diagnósticos se guardan localmente. El audio capturado y contexto conversacional permanecen en RAM; los registros de texto están deshabilitados por defecto. La caché TTS solo admite frases fijas del programa. Legacy utiliza Ollama por loopback; Next puede utilizar Groq y ElevenLabs con permisos independientes. Las descargas requieren ejecutar el instalador explícitamente.

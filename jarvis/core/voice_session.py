@@ -34,11 +34,10 @@ class VoiceSessionManager:
         if not self.config.enabled:
             return False
         try:
-            if self.config.engine.startswith('groq-'):
-                self.config.validate()
-            else:resolve(self.root,self.config.engine)
+            self.config.validate()
+            if not self.config.engine.startswith('groq-'):resolve(self.root,self.config.engine)
             resolve(self.root,'silero')
-            if self.config.tts_enabled:
+            if self.config.tts_enabled and self.config.tts_backend=='piper':
                 resolve(self.root,self.config.voice)
             return True
         except Exception as exc:
@@ -171,7 +170,7 @@ class VoiceSessionManager:
                 'dialogue_profile':self.config.dialogue_profile,'remote_enabled':self.config.next_remote,
                 'next_reasoning':self.config.next_reasoning,'next_timeout_seconds':self.config.next_timeout_seconds,
                 'remote_stt_enabled':self.config.remote_stt_enabled,'remote_stt_timeout_seconds':self.config.remote_stt_timeout_seconds,
-                'voice':self.config.voice,'tts_enabled':self.config.tts_enabled,'state':self.state,
+                'voice':self.config.voice,'tts_enabled':self.config.tts_enabled,'tts_backend':self.config.tts_backend,'state':self.state,
                 'session_id':self.session_id,'last_error':self.error,'last_transcript':self.last_transcript,
                 'worker_pid':self.process.pid if self.process else None,'metrics':self.metrics.copy(),'timings':self.timings.copy(),
                 'intelligence':self.last_intelligence}
