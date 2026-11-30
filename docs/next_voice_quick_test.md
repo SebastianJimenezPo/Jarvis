@@ -1,5 +1,7 @@
 # Prueba física breve de Jarvis Next
 
+Para la nueva variante Groq Whisper y sus permisos, usa la [guía de STT remoto](groq_stt_first_test.md). Esta guía conserva la prueba del perfil local.
+
 Perfil experimental, **todo en simulación**. No abre aplicaciones ni cambia el volumen real. Conserva tu micrófono, activación, pausas y voz actuales. La integración sintética todavía falla en transcripciones; esta prueba con tu voz sigue pendiente.
 
 ## Abrirlo

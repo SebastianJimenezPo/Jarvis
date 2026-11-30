@@ -1,4 +1,6 @@
-# Estado y siguientes fases — 2026-11-15
+# Estado y siguientes fases — 2026-11-30
+
+**Plan vigente:** [Bloques A–F de voz híbrida](hybrid_voice_architecture.md). A y base B implementados; falta validación humana del STT y selección provisional, después C (voz natural), D (cadena completa), E (volumen real con aprobación específica) y F (optimización/limpieza). No se habilita una herramienta física por publicar código.
 
 Fases 1 y 2: base residente y voz local implementadas, con comprobaciones físicas del usuario y observaciones documentadas. Fase 3: motor híbrido, conversación local y planes simulados implementados; aceptación física pendiente. Ver `phase_3.md` e `intelligence_validation.md`.
 

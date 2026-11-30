@@ -1,6 +1,10 @@
-# JARVIS — Core, voz e inteligencia local
+# JARVIS — voz híbrida y ejecución local segura (en desarrollo)
 
 Repositorio público: [SebastianJimenezPo/Jarvis](https://github.com/SebastianJimenezPo/Jarvis). Rama de desarrollo: `phase-3-2-jarvis-next`. Cada cambio terminado se comprueba, confirma y publica; la base `phase-3-intelligence` se conserva.
+
+**Dirección vigente — 30 de noviembre de 2026:** [arquitectura híbrida](docs/hybrid_voice_architecture.md), [entrega del Bloque A y base B](docs/hybrid_voice_delivery_2026_11_30.md). STT Groq Whisper seleccionable con permiso específico de audio; inteligencia Groq 120B Medium y residente conservados. Piper es transitorio. Las herramientas siguen simuladas: la ejecución real de volumen y la voz nueva requieren bloques posteriores. No se habilitaron pagos.
+
+Para la prueba humana de STT remoto, consulta la [guía breve](docs/groq_stt_first_test.md). La comparación sintética inicial no justifica cambiar el motor habitual (Moonshine 0/8, Turbo 1/8 transcripciones exactas). Se conservaron los fallos y no se subió audio personal.
 
 **Jarvis Next — perfil experimental textual y de voz de Fase 3.2.** Base textual nueva en `jarvis.next`, con ruta directa mínima, proveedores offline/falso/Groq opcional, contratos estrictos y gestor central de planes simulados. La ruta offline no necesita E5, Ollama ni API key; Groq requiere credencial local y habilitación explícita. [Estado exacto y pruebas](docs/phase_3_2_stage_1.md), [arquitectura y límites](docs/jarvis_next_architecture.md).
 

@@ -1,5 +1,7 @@
 # Jarvis Next — contratos y límites de la base v1
 
+La dirección vigente y las nuevas fronteras STT/TTS/ejecución se describen en la [arquitectura híbrida del 30 de noviembre](hybrid_voice_architecture.md). Este documento conserva los detalles del núcleo Next y su simulación; la ejecución física aún no está conectada.
+
 Estado: perfil experimental textual y de voz, con [consolidación y límites medidos](phase_3_2_voice_experimental.md). El núcleo textual no importa audio ni ONNX; el trabajador de voz carga STT/VAD/Piper durante sesiones. La fábrica selecciona una sola arquitectura: Next no importa `jarvis.intelligence` ni inicia Ollama. Groq solo se habilita explícitamente y trabaja bajo demanda; offline sigue disponible. Ver [guía física](next_voice_quick_test.md).
 
 ## Flujo pequeño
@@ -76,7 +78,7 @@ En este equipo usar `.\.venv\Scripts\python.exe`; el entorno existente ya contie
 
 Para inspeccionar la referencia sin perder cambios: `git show phase-3-1-restore:README.md`. Para volver al checkout antiguo, conservar/confirmar primero cualquier trabajo local y cambiar a `phase-3-1-hardening`; no ejecutar reset destructivo ni force-push. El tag y la rama apuntan a `5337b86`.
 
-El piloto textual y las revisiones locales se describen en [etapa 2](phase_3_2_stage_2.md). No se envía audio. La integración experimental de voz y sus fallos se conservan en el [informe actual](phase_3_2_voice_experimental.md); sigue pendiente aceptación física. La herramienta física de volumen será otro bloque; habilitar cualquier acción física requiere la aprobación explícita indicada por el usuario.
+El piloto textual y las revisiones locales se describen en [etapa 2](phase_3_2_stage_2.md). El perfil local no envía audio. El nuevo STT remoto requiere selección y permiso de audio separados; ver [guía STT](groq_stt_first_test.md). La integración experimental de voz y sus fallos se conservan en el [informe actual](phase_3_2_voice_experimental.md); sigue pendiente aceptación física. La herramienta física de volumen será otro bloque; habilitar cualquier acción física requiere la aprobación explícita indicada por el usuario.
 
 La [etapa 3](phase_3_2_stage_3.md) conserva la primera evaluación interna antes de ajustes y retira el conjunto para regresión. La revisión veta comandos completos conocidos entre comillas y ciertos tiempos explícitos mediante `scope.py`; no valida toda la semántica ni autoriza propuestas automáticamente. Una referencia exacta al plan permite preparar revisión de retención sin cita superior, siempre ligada al texto completo y a la revisión vigente.
 

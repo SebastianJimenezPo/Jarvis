@@ -1,0 +1,356 @@
+{
+  "method": "Explicit, bounded STT comparison. No mic capture, downloads or interpretation API.\n\n--synthetic uploads only new generated stimuli. --dataset explicitly selects up\nto 8 local WAV clips {audio,text}; personal audio and its report stay outside Git.\nNo retry/fallback. Identical arrays across recognizers; gold text is never sent.\n",
+  "commit": "476461653d660d00f5c0f8fab985556510c1bba6",
+  "origin": "synthetic",
+  "clips": [
+    {
+      "text": "Steam",
+      "seconds": 1.6195,
+      "sha256_float32": "c1f6b89fb86954541e5e218b5c73bfa4d0b47045fcadd4332e529070427d84cf"
+    },
+    {
+      "text": "Spotify",
+      "seconds": 1.8219375,
+      "sha256_float32": "a08fdc081b2f3db1739da52ba4a2202245d2be9736e010bb2145b868c8a040a2"
+    },
+    {
+      "text": "Discord",
+      "seconds": 1.65325,
+      "sha256_float32": "965037e6c353b674211594f2cda30588d2db5233583ace26271274475167d7ad"
+    },
+    {
+      "text": "Chrome",
+      "seconds": 1.6195,
+      "sha256_float32": "d19859eeaa7c63d4299beef957218c66362648c5b1b75911e97719f146567f04"
+    },
+    {
+      "text": "Sí",
+      "seconds": 1.3158125,
+      "sha256_float32": "c7f8296fe362bae3c450ec350dfce95f3dc62d0cc52c9cbc70d18c923974c1a5"
+    },
+    {
+      "text": "No",
+      "seconds": 0.9446875,
+      "sha256_float32": "8409c7d5b57f299c281930eec5532f71863077dec0cb15d97ca77b01074df569"
+    },
+    {
+      "text": "Cancela",
+      "seconds": 1.3495625,
+      "sha256_float32": "09d5fd14ec492dce0ee4f56e67886db58d4c8288c10c527c77feb2f625e34106"
+    },
+    {
+      "text": "No abras Steam; baja el volumen al treinta y cinco por ciento",
+      "seconds": 4.2513125,
+      "sha256_float32": "693bb4f6f22c55016bde2c4265e59f136121a1a395dcd7c56b98cafdb07b8b51"
+    }
+  ],
+  "profiles": [
+    {
+      "engine": "moonshine-small",
+      "load_seconds": 0.7793094001244754,
+      "rows": [
+        {
+          "clip": 0,
+          "expected": "Steam",
+          "actual": "Este era el primer lugar en la vida",
+          "error": null,
+          "normalized_exact": false,
+          "errors": {
+            "word_errors": 8,
+            "reference_words": 1,
+            "character_errors": 30,
+            "reference_characters": 5
+          },
+          "feed_wall_seconds": 2.5047103001270443,
+          "finalize_seconds": 0.010134999873116612,
+          "cpu_seconds": 1.171875,
+          "rss_bytes": 252231680
+        },
+        {
+          "clip": 1,
+          "expected": "Spotify",
+          "actual": "Spot Difffey",
+          "error": null,
+          "normalized_exact": false,
+          "errors": {
+            "word_errors": 2,
+            "reference_words": 1,
+            "character_errors": 5,
+            "reference_characters": 7
+          },
+          "feed_wall_seconds": 2.6527819999027997,
+          "finalize_seconds": 0.45878920005634427,
+          "cpu_seconds": 1.875,
+          "rss_bytes": 259649536
+        },
+        {
+          "clip": 2,
+          "expected": "Discord",
+          "actual": "esto es todo.",
+          "error": null,
+          "normalized_exact": false,
+          "errors": {
+            "word_errors": 3,
+            "reference_words": 1,
+            "character_errors": 10,
+            "reference_characters": 7
+          },
+          "feed_wall_seconds": 2.5874616999644786,
+          "finalize_seconds": 0.007339000003412366,
+          "cpu_seconds": 1.34375,
+          "rss_bytes": 259813376
+        },
+        {
+          "clip": 3,
+          "expected": "Chrome",
+          "actual": "Pragao!",
+          "error": null,
+          "normalized_exact": false,
+          "errors": {
+            "word_errors": 1,
+            "reference_words": 1,
+            "character_errors": 6,
+            "reference_characters": 6
+          },
+          "feed_wall_seconds": 2.3401389999780804,
+          "finalize_seconds": 0.007120499853044748,
+          "cpu_seconds": 1.109375,
+          "rss_bytes": 260243456
+        },
+        {
+          "clip": 4,
+          "expected": "Sí",
+          "actual": "St.",
+          "error": null,
+          "normalized_exact": false,
+          "errors": {
+            "word_errors": 1,
+            "reference_words": 1,
+            "character_errors": 1,
+            "reference_characters": 2
+          },
+          "feed_wall_seconds": 1.6538663001265377,
+          "finalize_seconds": 0.010517399990931153,
+          "cpu_seconds": 0.484375,
+          "rss_bytes": 260395008
+        },
+        {
+          "clip": 5,
+          "expected": "No",
+          "actual": "No obstante, el gobierno de",
+          "error": null,
+          "normalized_exact": false,
+          "errors": {
+            "word_errors": 4,
+            "reference_words": 1,
+            "character_errors": 24,
+            "reference_characters": 2
+          },
+          "feed_wall_seconds": 1.1875134001020342,
+          "finalize_seconds": 0.3506203000433743,
+          "cpu_seconds": 0.859375,
+          "rss_bytes": 260460544
+        },
+        {
+          "clip": 6,
+          "expected": "Cancela",
+          "actual": "Franz Zelaf.",
+          "error": null,
+          "normalized_exact": false,
+          "errors": {
+            "word_errors": 2,
+            "reference_words": 1,
+            "character_errors": 6,
+            "reference_characters": 7
+          },
+          "feed_wall_seconds": 1.9319179002195597,
+          "finalize_seconds": 0.3802494998089969,
+          "cpu_seconds": 1.46875,
+          "rss_bytes": 260603904
+        },
+        {
+          "clip": 7,
+          "expected": "No abras Steam; baja el volumen al treinta y cinco por ciento",
+          "actual": "No habrá estampa el volumen al treinta y cinco por ciento.",
+          "error": null,
+          "normalized_exact": false,
+          "errors": {
+            "word_errors": 3,
+            "reference_words": 12,
+            "character_errors": 9,
+            "reference_characters": 60
+          },
+          "feed_wall_seconds": 8.534515999956056,
+          "finalize_seconds": 0.3986416000407189,
+          "cpu_seconds": 6.15625,
+          "rss_bytes": 288342016
+        }
+      ],
+      "complete": true,
+      "http_attempts": 0,
+      "loaded_model_modules": [
+        "moonshine_voice"
+      ],
+      "summary": {
+        "turns": 8,
+        "exact": 0,
+        "median_finalize_seconds": 0.18056885001715273,
+        "p95_finalize_seconds": 0.45878920005634427
+      },
+      "limits": "At most 8 clips: nearest-rank p95 is the maximum. Local feed is paced, remote buffers; compare finalize delay after final audio separately from capture/feed. RSS is an isolated profile process, sampled at turn boundaries, not peak."
+    },
+    {
+      "engine": "groq-whisper-turbo",
+      "load_seconds": 1.400010660290718e-06,
+      "rows": [
+        {
+          "clip": 0,
+          "expected": "Steam",
+          "actual": "¡Stéria!",
+          "error": null,
+          "normalized_exact": false,
+          "errors": {
+            "word_errors": 1,
+            "reference_words": 1,
+            "character_errors": 4,
+            "reference_characters": 5
+          },
+          "feed_wall_seconds": 0.0013268000911921263,
+          "finalize_seconds": 0.5928506997879595,
+          "cpu_seconds": 0.046875,
+          "rss_bytes": 46415872
+        },
+        {
+          "clip": 1,
+          "expected": "Spotify",
+          "actual": "Spotify.",
+          "error": null,
+          "normalized_exact": true,
+          "errors": {
+            "word_errors": 0,
+            "reference_words": 1,
+            "character_errors": 0,
+            "reference_characters": 7
+          },
+          "feed_wall_seconds": 0.0017488999292254448,
+          "finalize_seconds": 0.684097999939695,
+          "cpu_seconds": 0.015625,
+          "rss_bytes": 46559232
+        },
+        {
+          "clip": 2,
+          "expected": "Discord",
+          "actual": "Esto es todo.",
+          "error": null,
+          "normalized_exact": false,
+          "errors": {
+            "word_errors": 3,
+            "reference_words": 1,
+            "character_errors": 10,
+            "reference_characters": 7
+          },
+          "feed_wall_seconds": 0.002390699926763773,
+          "finalize_seconds": 0.5564298999961466,
+          "cpu_seconds": 0.0,
+          "rss_bytes": 46575616
+        },
+        {
+          "clip": 3,
+          "expected": "Chrome",
+          "actual": "¡Pero!",
+          "error": null,
+          "normalized_exact": false,
+          "errors": {
+            "word_errors": 1,
+            "reference_words": 1,
+            "character_errors": 4,
+            "reference_characters": 6
+          },
+          "feed_wall_seconds": 0.0017591000068932772,
+          "finalize_seconds": 0.5239415001124144,
+          "cpu_seconds": 0.046875,
+          "rss_bytes": 46575616
+        },
+        {
+          "clip": 4,
+          "expected": "Sí",
+          "actual": "Son...",
+          "error": null,
+          "normalized_exact": false,
+          "errors": {
+            "word_errors": 1,
+            "reference_words": 1,
+            "character_errors": 2,
+            "reference_characters": 2
+          },
+          "feed_wall_seconds": 0.0014714999124407768,
+          "finalize_seconds": 0.521885999944061,
+          "cpu_seconds": 0.0,
+          "rss_bytes": 46583808
+        },
+        {
+          "clip": 5,
+          "expected": "No",
+          "actual": "9.",
+          "error": null,
+          "normalized_exact": false,
+          "errors": {
+            "word_errors": 1,
+            "reference_words": 1,
+            "character_errors": 2,
+            "reference_characters": 2
+          },
+          "feed_wall_seconds": 0.0006585000082850456,
+          "finalize_seconds": 0.4601453000213951,
+          "cpu_seconds": 0.0,
+          "rss_bytes": 46604288
+        },
+        {
+          "clip": 6,
+          "expected": "Cancela",
+          "actual": "¡Plancelor!",
+          "error": null,
+          "normalized_exact": false,
+          "errors": {
+            "word_errors": 1,
+            "reference_words": 1,
+            "character_errors": 4,
+            "reference_characters": 7
+          },
+          "feed_wall_seconds": 0.0009273001924157143,
+          "finalize_seconds": 0.4381872999947518,
+          "cpu_seconds": 0.0,
+          "rss_bytes": 46583808
+        },
+        {
+          "clip": 7,
+          "expected": "No abras Steam; baja el volumen al treinta y cinco por ciento",
+          "actual": "No habrás tan baja el volumen al 35%",
+          "error": null,
+          "normalized_exact": false,
+          "errors": {
+            "word_errors": 7,
+            "reference_words": 12,
+            "character_errors": 31,
+            "reference_characters": 60
+          },
+          "feed_wall_seconds": 0.01742710010148585,
+          "finalize_seconds": 1.0960531998425722,
+          "cpu_seconds": 0.0,
+          "rss_bytes": 46891008
+        }
+      ],
+      "complete": true,
+      "http_attempts": 8,
+      "loaded_model_modules": [],
+      "summary": {
+        "turns": 8,
+        "exact": 1,
+        "median_finalize_seconds": 0.5401857000542805,
+        "p95_finalize_seconds": 1.0960531998425722
+      },
+      "limits": "At most 8 clips: nearest-rank p95 is the maximum. Local feed is paced, remote buffers; compare finalize delay after final audio separately from capture/feed. RSS is an isolated profile process, sampled at turn boundaries, not peak."
+    }
+  ],
+  "limits": "No user hardware acceptance or production engine selection from synthetic results. At most 8 remote calls per requested remote profile, minimum 4s start interval, no retries. No billing/account changes."
+}
