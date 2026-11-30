@@ -24,6 +24,14 @@ Ejecuta este comando en PowerShell normal. Funciona desde cualquier carpeta y no
 
 Introduce la clave cuando aparezca la solicitud oculta. No la pegues en el chat ni como argumento. El comando guarda la clave sin hacer consultas remotas. Si no tienes una cuenta Free con acceso API, detente aquí: este bloque no autoriza contratar ni activar facturación.
 
+**Elección actual del usuario: George.** Tras configurar la clave, puedes abrir esa selección desde cualquier carpeta con el siguiente comando (cierra antes la instancia de Jarvis que esté abierta):
+
+```powershell
+& "C:\Users\sebas\Documents\ChatGPT\Jarvis\.venv\Scripts\pythonw.exe" "C:\Users\sebas\Documents\ChatGPT\Jarvis\scripts\start_next_george.pyw"
+```
+
+Este lanzador incluye los permisos específicos ya elegidos para Groq y ElevenLabs. No cambia el inicio automático de Windows ni requiere un archivo `.ps1`.
+
 Inventario de la cuenta (solo GET, sin generar audio):
 
 ```powershell
