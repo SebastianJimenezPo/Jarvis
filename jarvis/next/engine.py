@@ -7,6 +7,7 @@ from .direct import direct_decision
 from .manager import ActionManager, PolicyError, StaleDecision
 from .providers import OfflineProvider, ProviderError, ProviderRunner
 from .tools import default_registry
+from .responses import provider_failure_message
 
 
 class NextEngine:
@@ -76,7 +77,7 @@ class NextEngine:
             self.runner.record(exc.code)
             if exc.code in ('stale', 'cancelled', 'closed'):
                 return outcome('stale', '', exc.code)
-            return outcome('unavailable', 'El intérprete no está disponible. Puedo seguir con órdenes directas locales.', exc.code, provider_error_stage=exc.stage)
+            return outcome('unavailable', provider_failure_message(exc.code), exc.code, provider_error_stage=exc.stage)
         except PolicyError as exc:
             decision = None
             return outcome('rejected', 'No puedo validar esa propuesta. No he ejecutado acciones.', 'policy_rejected', policy_reason=exc.reason)

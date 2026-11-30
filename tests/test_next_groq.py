@@ -216,7 +216,7 @@ def test_malformed_truncated_or_manipulated_response_is_rejected(body):
     (b'not JSON', 200, 'response_envelope'),
     (completion(content=wire(request_mode='reported')), 200, 'decision_contract'),
     (completion(content=wire(evidence_text='invented')), 200, 'decision_contract'),
-    (SECRET.encode(), 400, 'http_response'),
+    (SECRET.encode(), 400, 'http_bad_request'),
 ])
 def test_safe_error_stage_survives_runner_without_body_or_secret(body, status, stage):
     conn = Connection([Response(body, status)])
@@ -236,6 +236,44 @@ def test_error_stage_is_a_closed_category_not_an_exception_message():
     error = ProviderError('invalid_response', SECRET)
     assert error.stage is None and SECRET not in repr(error.__dict__) + str(error)
     assert ProviderError('connection', 'completion_limit').stage is None
+
+
+@pytest.mark.parametrize('body,stage',[
+    (json.dumps({'error':{'code':'json_validate_failed','message':SECRET,'failed_generation':SECRET}}).encode(),'schema_rejected'),
+    (json.dumps({'error':{'code':SECRET,'message':'json_validate_failed'}}).encode(),'http_bad_request'),
+    (json.dumps({'error':{'code':'json_validate_failed','failed_generation':'x'*9000}}).encode(),'http_bad_request'),
+    (b'not-json','http_bad_request'),
+])
+def test_bad_request_classification_is_bounded_and_never_exposes_provider_body(body,stage,caplog,capsys):
+    response=Response(body,400);conn=Connection([response]);engine=NextEngine(provider(conn))
+    engine.begin_session('s')
+    try:
+        result=engine.interpret(TEXT,'s')
+        assert result.error=='invalid_response' and result.provider_error_stage==stage
+        assert result.message=='No pude interpretar esa petición. Repítela de forma más concreta.'
+        assert not result.results and not result.review and not result.plan.items
+        assert SECRET not in result.model_dump_json()+caplog.text+str(capsys.readouterr())
+        assert conn.closed and len(conn.requests)==1
+        if len(body)>8192:assert len(body)-len(response.body)<=8193
+    finally:engine.close()
+
+
+def test_bad_request_does_not_disable_next_request_or_local_orders():
+    from jarvis.next.conversation import NextConversation
+    failed=Connection([Response(b'{"error":{"code":"json_validate_failed"}}',400)])
+    recovered=Connection([Response()]);connections=iter([failed,recovered])
+    remote=GroqProvider(SECRET,enabled=True,free_tier_confirmed=True,connection_factory=lambda _:next(connections))
+    conversation=NextConversation(NextEngine(remote,review_enabled=True));conversation.begin_session('s')
+    try:
+        result=conversation.interpret(TEXT)
+        assert result.error=='invalid_response' and 'no está disponible' not in result.message
+        assert not result.results and not result.review
+        next_result=conversation.interpret(TEXT)
+        assert next_result.error is None and next_result.review is not None
+        local=conversation.interpret('Abre Chrome')
+        assert local.error is None and local.route=='direct'
+        assert len(failed.requests)==len(recovered.requests)==1
+    finally:conversation.close()
 
 
 def test_expired_or_cancelled_control_never_sends():

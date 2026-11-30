@@ -326,13 +326,19 @@ def test_cancel_turn_discards_a_reply_that_arrives_after_cancellation(cancel_met
         engine.unload()
 
 
-def test_deadline_covers_response_reading_not_only_socket_construction():
+def test_deadline_covers_response_reading_not_only_socket_construction(monkeypatch):
+    from types import SimpleNamespace
+    from jarvis.speech import groq_whisper_adapter as module
+    now=[0.0]
+    # Expire exactly during reading, independently of OS thread scheduling.
+    # A real 10 ms deadline could expire before sending and miss this case.
+    monkeypatch.setattr(module,'time',SimpleNamespace(monotonic=lambda:now[0]))
     class SlowResponse(Response):
         def read1(self, size):
-            time.sleep(.025)
+            now[0]=2.0
             return super().read1(size)
     connection = Connection([SlowResponse()])
-    engine = adapter(connection, timeout=.01)
+    engine = adapter(connection, timeout=1)
     try:
         engine.load()
         feed_turn(engine)

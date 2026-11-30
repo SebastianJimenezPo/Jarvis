@@ -199,6 +199,25 @@ class GroqProvider:
             if response.status != 200:
                 code = {400: 'invalid_response', 401: 'authentication', 403: 'authentication',
                         404: 'model_unavailable', 408: 'timeout', 429: 'quota'}.get(response.status, 'connection')
+                if response.status == 400:
+                    phase='http_bad_request'
+                    # Read only a bounded error envelope. Never retain or publish
+                    # message/failed_generation (which can contain user text).
+                    error_body=bytearray()
+                    try:
+                        while len(error_body)<=8192:
+                            control.checkpoint()
+                            if getattr(conn,'sock',None):conn.sock.settimeout(max(.001,control.deadline-time.monotonic()))
+                            part=response.read1(min(4096,8193-len(error_body)))
+                            if not part:break
+                            error_body.extend(part)
+                        if len(error_body)<=8192:
+                            envelope=json.loads(error_body)
+                            error=envelope.get('error') if isinstance(envelope,dict) else None
+                            if isinstance(error,dict) and error.get('code')=='json_validate_failed':
+                                phase='schema_rejected'
+                    except ProviderError:raise
+                    except (ValueError,OSError,http.client.HTTPException):pass
                 raise ProviderError(code)
             body = bytearray()
             phase = 'response_envelope'

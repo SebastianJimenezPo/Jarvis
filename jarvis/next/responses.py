@@ -1,4 +1,10 @@
 """Bounded local wording; never claims that simulated state is physical state."""
+def provider_failure_message(code):
+    if code=='invalid_response':
+        return 'No pude interpretar esa petición. Repítela de forma más concreta.'
+    return 'El intérprete no está disponible. Puedo atender órdenes directas, como abre Steam.'
+
+
 def describe(call):
     if call.tool == 'applications.open': return 'abrir '+call.target.title()
     if call.tool == 'system_audio.set_volume': return f"ajustar el volumen al {call.parameters.get('value')}%"
@@ -18,7 +24,7 @@ def response(outcome):
         if outcome.error == 'policy_rejected': return 'No pude validar la intención de esa propuesta. No he ejecutado acciones.'
         if outcome.disposition == 'stale': return ''
         if outcome.error == 'review_invalid': return 'Esa propuesta ya no está vigente. Pídemela otra vez.'
-        return 'El intérprete no está disponible. Puedo atender órdenes directas, como abre Steam.'
+        return provider_failure_message(outcome.error)
     op=outcome.decision.operation if outcome.decision else None
     if op == 'clarify': return '¿Qué aplicación o ajuste quieres? Indica el nombre o el valor que falta.'
     if op == 'negated': return 'De acuerdo, no realizaré la acción que has negado.'

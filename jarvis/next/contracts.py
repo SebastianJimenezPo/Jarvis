@@ -8,7 +8,7 @@ class Record(BaseModel):
 
 
 Parameters = dict[str, StrictInt | StrictStr | StrictBool]
-ProviderErrorStage = Literal['http_response', 'response_envelope', 'completion_limit', 'decision_contract']
+ProviderErrorStage = Literal['http_response', 'http_bad_request', 'schema_rejected', 'response_envelope', 'completion_limit', 'decision_contract']
 Operation = Literal[
     'create_plan', 'append_plan', 'modify_plan', 'replace_plan', 'remove_actions',
     'cancel_subset', 'cancel_all', 'hold', 'answer_clarification', 'query_state',
