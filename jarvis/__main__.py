@@ -34,11 +34,15 @@ def main():
     parser.add_argument('--free-tier',action='store_true')
     parser.add_argument('--next-reasoning',choices=['low','medium'],default='medium')
     parser.add_argument('--next-timeout',type=float,default=4.0)
-    parser.add_argument('--next-stt',choices=['moonshine-small','moonshine-tiny','whisper-base','whisper-small'],help='Temporary Next STT override; does not save voice.json')
+    parser.add_argument('--next-stt',choices=['moonshine-small','moonshine-tiny','whisper-base','whisper-small','groq-whisper-turbo','groq-whisper-large'],help='Temporary Next STT override; does not save voice.json')
+    parser.add_argument('--allow-audio-upload',action='store_true',help='Allow only completed post-activation command audio to Groq STT')
+    parser.add_argument('--stt-timeout',type=float,default=8.0)
     args = parser.parse_args()
     if args.next_stt and args.profile!='next':parser.error('--next-stt requiere --profile next.')
-    if (args.allow_remote or args.free_tier) and (args.profile!='next' or not (args.allow_remote and args.free_tier)):
-        parser.error('Next remoto requiere --profile next --allow-remote --free-tier.')
+    if (args.allow_remote or args.free_tier or args.allow_audio_upload) and (args.profile!='next' or not args.free_tier or not (args.allow_remote or args.allow_audio_upload)):
+        parser.error('Next remoto requiere perfil Next, permiso específico y --free-tier.')
+    if bool(args.next_stt and args.next_stt.startswith('groq-')) != args.allow_audio_upload:
+        parser.error('Groq STT requiere --next-stt groq-whisper-turbo/large y --allow-audio-upload.')
     root = args.data_dir.resolve()
     root.mkdir(parents=True, exist_ok=True)
     from .core.logging import configure
@@ -56,8 +60,10 @@ def main():
         if args.profile=='next':
             from .speech.settings import load_voice
             selected_voice=replace(load_voice(root),enabled=True,dialogue_profile='next',next_remote=args.allow_remote,
-                next_reasoning=args.next_reasoning,next_timeout_seconds=args.next_timeout).validate()
-            if args.next_stt:selected_voice=replace(selected_voice,engine=args.next_stt).validate()
+                next_reasoning=args.next_reasoning,next_timeout_seconds=args.next_timeout,
+                engine=args.next_stt or load_voice(root).engine,remote_stt_enabled=args.allow_audio_upload,
+                remote_stt_free_tier=args.free_tier and args.allow_audio_upload,
+                remote_stt_timeout_seconds=args.stt_timeout).validate()
         logger.setLevel("DEBUG" if args.debug else config.log_level)
         if args.enable_intelligence or args.disable_intelligence or args.set_llm or args.set_semantic:
             from .intelligence.settings import load_intelligence,save_intelligence

@@ -11,8 +11,9 @@ def voice_worker(inbox,outbox,cancel,root,config):
         from jarvis.system.voice_resources import configure_voice_process
         configure_voice_process(config.cpu_threads)
     import numpy as np
-    from .recognition import make_engine,TranscriptManager
+    from .recognition import make_engine,TranscriptManager,SpeechRecognitionError
     from .piper_adapter import PiperAdapter
+    from .synthesis import make_synthesizer
     from jarvis.audio.vad import SpeechActivityDetector
     from jarvis.audio.turn_segmenter import SpeechTurnSegmenter
     from jarvis.audio.playback import SpeechPlaybackManager
@@ -58,7 +59,7 @@ def voice_worker(inbox,outbox,cancel,root,config):
                 load_start=time.monotonic()
                 if command[0]=='test_tts':
                     if tts is None:
-                        tts=PiperAdapter(root,config.voice,config.cpu_threads,config.volume)
+                        tts=make_synthesizer(root,config,piper_factory=PiperAdapter)
                         tts.load()
                     state('SPEAKING')
                     SpeechPlaybackManager(config.output_device).play(tts.synthesize('Hola. El motor de voz de Jarvis está funcionando.'),cancel,emit)
@@ -66,7 +67,8 @@ def voice_worker(inbox,outbox,cancel,root,config):
                     emit('session_end',reason='tts_test')
                     continue
                 if stt is None:
-                    stt=make_engine(root,config,lambda text: transcripts.publish(turn_id,text,False) if turn_id else None)
+                    partial=lambda text: transcripts.publish(turn_id,text,False) if turn_id else None
+                    stt=(make_engine(root,config,partial,cancelled=cancel.is_set) if config.engine.startswith('groq-') else make_engine(root,config,partial))
                     stt.load()
                     vad=SpeechActivityDetector(root)
                 emit('stt_ready',load_seconds=time.monotonic()-load_start,engine=config.engine)
@@ -79,7 +81,8 @@ def voice_worker(inbox,outbox,cancel,root,config):
                 session_deadline=time.monotonic()+config.max_session_seconds
                 accept_after=0
                 pending=np.frombuffer(preroll,dtype='<i2').astype(np.float32)/32768
-                pending_start=(command[5] if len(command)>5 else time.monotonic())-len(pending)/16000
+                activation_clock=command[5] if len(command)>5 else time.monotonic()
+                pending_start=activation_clock-len(pending)/16000
                 last_voiced_clock=None
                 activation_sample=len(pending)
                 processed_samples=0
@@ -117,6 +120,9 @@ def voice_worker(inbox,outbox,cancel,root,config):
                         if message[0]!='audio' or message[1]!=session_id or message[2]<accept_after:
                             continue
                         incoming=np.frombuffer(message[3],dtype='<i2').astype(np.float32)/32768
+                        if getattr(stt,'remote',False):
+                            before_activation=max(0,int(round((activation_clock-(message[2]-len(incoming)/16000))*16000)))
+                            incoming=incoming[before_activation:]
                         if not len(pending):pending_start=message[2]-len(incoming)/16000
                         pending=np.concatenate([pending,incoming])
                     if len(pending)<512:
@@ -141,8 +147,12 @@ def voice_worker(inbox,outbox,cancel,root,config):
                         state('LISTENING')
                         stt.start_turn(turn_id)
                     if audio is not None:
-                        stt.feed_audio(audio)
-                        turn_audio.append(audio.copy())
+                        stt_audio=audio
+                        if getattr(stt,'remote',False) and turn==1:
+                            # Initial preroll predates activation; it is never uploaded.
+                            stt_audio=audio[max(0,activation_sample-(processed_samples-len(audio))):]
+                        if len(stt_audio):stt.feed_audio(stt_audio)
+                        if config.stt_recovery_enabled and config.dialogue_profile!='next':turn_audio.append(audio.copy())
                         if probability>=config.vad_threshold:turn_voiced_ms+=32
                     if reason:
                         voice_end=last_voiced_clock if last_voiced_clock is not None else time.monotonic()-segmenter.silent_ms/1000
@@ -150,14 +160,23 @@ def voice_worker(inbox,outbox,cancel,root,config):
                         emit('speech_ended',reason=reason,estimated_voice_end_monotonic=voice_end)
                         state('FINALIZING_TRANSCRIPT')
                         t0=time.monotonic()
-                        text=strip_wake_prefix(stt.finish_turn())
+                        wake_audio_only=(acoustic_activation and turn==1 and
+                            turn_start_sample<activation_sample and
+                            last_voiced_sample<=activation_sample+config.activation_tail_ms*16)
+                        try:
+                            if getattr(stt,'remote',False) and wake_audio_only:
+                                stt.cancel_turn();text=''
+                            else:text=strip_wake_prefix(stt.finish_turn())
+                        except SpeechRecognitionError as exc:
+                            stt.cancel_turn()
+                            emit('transcription_error',code=exc.code)
+                            emit('session_end',reason='stt_'+exc.code)
+                            end=True
+                            break
                         latencies['stt_finalize_seconds']=time.monotonic()-t0
                         transcripts.publish(turn_id,text,True)
                         emit('transcription_timing',finalize_seconds=time.monotonic()-t0,
                              voice_end_to_final_seconds=time.monotonic()-voice_end)
-                        wake_audio_only=(acoustic_activation and turn==1 and
-                            turn_start_sample<activation_sample and
-                            last_voiced_sample<=activation_sample+config.activation_tail_ms*16)
                         emit('turn_audio_boundary',acoustic_activation=acoustic_activation,
                              activation_sample=activation_sample,turn_start_sample=turn_start_sample,
                              last_voiced_sample=last_voiced_sample,wake_audio_only=wake_audio_only)
@@ -198,7 +217,7 @@ def voice_worker(inbox,outbox,cancel,root,config):
                                 state('SPEAKING')
                                 t0=time.monotonic()
                                 if tts is None:
-                                    tts=PiperAdapter(root,config.voice,config.cpu_threads,config.volume)
+                                    tts=make_synthesizer(root,config,piper_factory=PiperAdapter)
                                     tts.load()
                                 latencies['piper_preparation_seconds']=time.monotonic()-t0
                                 synthesis_start=time.monotonic()
