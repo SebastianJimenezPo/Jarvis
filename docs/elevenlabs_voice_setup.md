@@ -1,6 +1,6 @@
 # Bloque C: base de voz natural y caché
 
-30 de noviembre de 2026. Rama `phase-3-2-jarvis-next`. Implementación preparada; **sin clave de ElevenLabs, muestras reales ni aceptación física todavía**. La Fase 3.2 sigue abierta y las herramientas Windows continúan simuladas.
+30 de noviembre de 2026. Rama `phase-3-2-jarvis-next`. La implementación inicial se publicó sin clave ni muestras. **Actualización posterior: acceso Free comprobado y tres muestras generadas**; ver [validación remota](elevenlabs_voice_samples_2026_11_30.md). Falta elegir voz y probar la interacción física. La Fase 3.2 sigue abierta y las herramientas Windows continúan simuladas.
 
 ## Decisiones y alcance
 
