@@ -12,8 +12,9 @@ class NextVoiceBridge:
             provider=None
             if config.next_remote:
                 from jarvis.next.groq import GroqProvider
+                from jarvis.next.computer_context import ComputerContextSource
                 provider=GroqProvider(enabled=True,free_tier_confirmed=True,
-                    model='openai/gpt-oss-120b',reasoning_effort=config.next_reasoning)
+                    model='openai/gpt-oss-120b',reasoning_effort=config.next_reasoning,context_source=ComputerContextSource())
             conversation=NextConversation(NextEngine(provider,timeout=config.next_timeout_seconds,
                 review_enabled=True,cancelled=cancel.is_set))
         self.conversation=conversation

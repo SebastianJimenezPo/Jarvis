@@ -9,7 +9,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('text', nargs='*', help='One or more turns in the same temporary session')
     parser.add_argument('--provider', choices=['offline', 'groq'], default='offline')
-    parser.add_argument('--allow-remote', action='store_true', help='Allow current text and minimal context to Groq')
+    parser.add_argument('--allow-remote', action='store_true', help='Allow current text, bounded recent dialogue and computer metadata to Groq')
     parser.add_argument('--free-tier', action='store_true', help='Attest that you checked this Groq account is Free, not Developer')
     parser.add_argument('--review', action='store_true', help='Offer contextual drafts for explicit local simulation review')
     parser.add_argument('--interactive', action='store_true', help='Read turns; :confirm ID applies a reviewed simulation, :quit exits')
@@ -24,7 +24,8 @@ def main():
     provider = None
     if args.provider == 'groq':
         from .groq import GroqProvider
-        provider = GroqProvider(enabled=True, free_tier_confirmed=True, model=args.model, reasoning_effort=args.reasoning_effort)
+        from .computer_context import ComputerContextSource
+        provider = GroqProvider(enabled=True, free_tier_confirmed=True, model=args.model, reasoning_effort=args.reasoning_effort,context_source=ComputerContextSource())
     timeout = args.timeout if args.timeout is not None else 4.0
     try:
         engine = NextConversation(NextEngine(provider, timeout=timeout, review_enabled=args.review))

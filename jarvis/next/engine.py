@@ -20,7 +20,7 @@ class NextEngine:
     def begin_session(self, session_id):
         self.manager.begin_session(session_id)
 
-    def interpret(self, text, session_id='cli', turn_id='1'):
+    def interpret(self, text, session_id='cli', turn_id='1', *, dialogue=None):
         start = time.perf_counter()
         if not isinstance(text, str) or not text.strip() or len(text) > 1600:
             raise ValueError('Expected 1..1600 characters of text')
@@ -30,6 +30,7 @@ class NextEngine:
         proposed_operation = None
         request_id, ticket = uuid.uuid4().hex, None
         interpretation_seconds = validation_seconds = 0.0
+        assistant_reply=None
 
         def outcome(disposition, message, error=None, results=(), plan=None, policy_reason=None, provider_error_stage=None):
             return Outcome(request_id=request_id, session_id=session_id, turn_id=turn_id,
@@ -37,7 +38,8 @@ class NextEngine:
                 plan=plan if plan is not None else self.manager.snapshot(), results=results, message=message,
                 error=error, seconds=time.perf_counter()-start, usage=usage,
                 proposed_operation=proposed_operation, policy_reason=policy_reason, provider_error_stage=provider_error_stage,
-                timings=ProcessingTimings(interpretation_seconds=interpretation_seconds,validation_context_seconds=validation_seconds))
+                timings=ProcessingTimings(interpretation_seconds=interpretation_seconds,validation_context_seconds=validation_seconds),
+                assistant_reply=assistant_reply if error is None else None)
 
         try:
             ticket = self.manager.begin_turn(text, session_id, turn_id)
@@ -46,7 +48,7 @@ class NextEngine:
             if decision is None:
                 route = 'offline' if isinstance(self.runner.provider, OfflineProvider) else 'provider'
                 request = InterpretationRequest(request_id=request_id, session_id=session_id,
-                    turn_id=turn_id, text=text, context=context, capabilities=self.registry.capabilities())
+                    turn_id=turn_id, text=text, context=context, capabilities=self.registry.capabilities(),dialogue=dialogue)
                 reply = self.runner.call(request, lambda: not self.cancelled() and self.manager.current(ticket))
                 interpretation_seconds = time.perf_counter()-start
                 validation_start = time.perf_counter()
@@ -55,6 +57,10 @@ class NextEngine:
                 except (ValidationError, ValueError):
                     raise ProviderError('invalid_response') from None
                 usage = reply.usage
+                if reply.assistant_reply:
+                    if decision.operation not in ('conversation','unsupported','clarify'):
+                        raise ProviderError('invalid_response','decision_contract')
+                    assistant_reply=reply.assistant_reply
                 self.runner.record()
                 validation_seconds += time.perf_counter()-validation_start
             else:
@@ -66,6 +72,7 @@ class NextEngine:
             finally:
                 validation_seconds += time.perf_counter()-validation_start
             result = outcome(disposition, message, results=results, plan=plan)
+            if assistant_reply:result=result.model_copy(update={'message':assistant_reply})
             return result.model_copy(update={'review': self.manager.review(ticket)})
         except StaleDecision:
             decision = None

@@ -8,6 +8,8 @@ Para la prueba humana de STT remoto, consulta la [guía breve](docs/groq_stt_fir
 
 **Validación posterior con George:** el usuario confirmó funcionamiento básico. Se observaron respuestas con caché y sin caché, regreso a reposo y unos 106 MiB de RSS total en una muestra de 30 s; falta la cancelación física. [Resultados, límites y siguiente prueba](docs/george_voice_validation_2026_11_30.md). La Fase 3.2 continúa abierta.
 
+**Contexto de Groq ampliado:** propósito y ámbitos de Jarvis, observaciones acotadas del computador, reloj local, pregunta pendiente y cuatro intercambios de la sesión. Una consulta nueva ya puede cambiar el tema de aplicaciones; Groq puede redactar respuestas informativas y explicar capacidades ausentes en la misma llamada estructurada. [Datos enviados, pruebas y límites](docs/groq_context_2026_11_30.md). Las acciones siguen simuladas y no se añadió acceso a archivos personales.
+
 **Jarvis Next — perfil experimental textual y de voz de Fase 3.2.** Base textual nueva en `jarvis.next`, con ruta directa mínima, proveedores offline/falso/Groq opcional, contratos estrictos y gestor central de planes simulados. La ruta offline no necesita E5, Ollama ni API key; Groq requiere credencial local y habilitación explícita. [Estado exacto y pruebas](docs/phase_3_2_stage_1.md), [arquitectura y límites](docs/jarvis_next_architecture.md).
 
 ```powershell

@@ -26,6 +26,8 @@ def response(outcome):
         if outcome.error == 'review_invalid': return 'Esa propuesta ya no está vigente. Pídemela otra vez.'
         return provider_failure_message(outcome.error)
     op=outcome.decision.operation if outcome.decision else None
+    if op in ('conversation','unsupported','clarify') and outcome.assistant_reply:
+        return outcome.assistant_reply
     if op == 'clarify': return '¿Qué aplicación o ajuste quieres? Indica el nombre o el valor que falta.'
     if op == 'negated': return 'De acuerdo, no realizaré la acción que has negado.'
     if op == 'deferred': return 'Todavía no puedo programar acciones futuras. No he iniciado esa acción.'

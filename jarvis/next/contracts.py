@@ -113,6 +113,21 @@ class InterpretationRequest(Record):
     text: StrictStr = Field(min_length=1, max_length=1600)
     context: ContextView
     capabilities: tuple[Capability, ...]
+    dialogue: 'DialogueContext | None' = None
+
+
+class DialogueTurn(Record):
+    user: StrictStr = Field(max_length=600)
+    assistant: StrictStr = Field(max_length=600)
+    truncated: StrictBool = False
+
+
+class DialogueContext(Record):
+    recent_turns: tuple[DialogueTurn, ...] = Field(default=(), max_length=4)
+    pending_intent: StrictStr | None = Field(default=None,max_length=80)
+    pending_parameter: StrictStr | None = Field(default=None,max_length=32)
+    candidates: tuple[StrictStr, ...] = Field(default=(),max_length=8)
+    reference: StrictStr | None = Field(default=None,max_length=60)
 
 
 class Usage(Record):
@@ -123,6 +138,7 @@ class Usage(Record):
 class ProviderReply(Record):
     decision_json: StrictStr = Field(min_length=2, max_length=16384)
     usage: Usage = Field(default_factory=Usage)
+    assistant_reply: StrictStr | None = Field(default=None,min_length=1,max_length=600)
 
 
 class ToolResult(Record):
@@ -168,3 +184,4 @@ class Outcome(Record):
     review: PlanReview | None = None
     executed: Literal[False] = False
     timings: ProcessingTimings = Field(default_factory=ProcessingTimings)
+    assistant_reply: StrictStr | None = Field(default=None,min_length=1,max_length=600)

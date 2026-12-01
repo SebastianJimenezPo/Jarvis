@@ -217,7 +217,8 @@ def test_provider_receives_only_current_operational_snapshot_not_history():
     try:
         e.interpret('Volumen al 30%')
         e.interpret('Dime algo diferente')
-        assert set(seen[0]) == {'request_id', 'session_id', 'turn_id', 'text', 'context', 'capabilities'}
+        assert set(seen[0]) == {'request_id', 'session_id', 'turn_id', 'text', 'context', 'capabilities','dialogue'}
+        assert seen[0]['dialogue'] is None  # Plain engine has no implicit history.
         assert seen[0]['context']['items'][0]['call']['parameters'] == {'value': 30}
         assert 'Volumen al 30%' not in json.dumps(seen[0])
         assert all(row['availability'] == 'simulation_only' for row in seen[0]['capabilities'])

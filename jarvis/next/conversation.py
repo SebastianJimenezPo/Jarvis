@@ -9,6 +9,8 @@ import uuid
 from .engine import NextEngine
 from .responses import response
 from .direct import direct_decision
+from .contracts import DialogueContext,DialogueTurn
+from .providers import OfflineProvider
 
 
 def normalized(text):
@@ -40,16 +42,31 @@ class NextConversation:
         self.session_id='cli';self.pending=None;self.reference=None;self._review=None
         self._turn=0;self._epoch=0;self._last=None;self._question_generation=None
         self._review_deadline=0
+        self._history=[];self._current_text=''
 
     def begin_session(self,session_id):
         self._epoch+=1;self.session_id=session_id
         self.pending=self.reference=self._review=self._last=None
+        self._history=[];self._current_text=''
         self.engine.begin_session(session_id)
 
     def _local(self,message,turn):
         result=self.engine.local_reply(message,self.session_id,turn)
         self._last=result
+        self._remember(result)
         return result
+
+    def _remember(self,result):
+        if self._current_text and result.disposition!='stale':
+            self._history.append(DialogueTurn(user=self._current_text[:600],assistant=result.message[:600],
+                truncated=len(self._current_text)>600 or len(result.message)>600))
+            self._history=self._history[-4:]
+
+    def _dialogue(self,question=None):
+        return DialogueContext(recent_turns=tuple(self._history),
+            pending_intent=question.intent if question else None,
+            pending_parameter=question.parameter if question else None,
+            candidates=question.candidates if question else (),reference=self.reference.target if self.reference else None)
 
     def _question(self,intent,parameter,candidates,turn):
         result=self._local('¿Cuál aplicación quieres: Spotify, Steam, Chrome o Discord?' if parameter=='target'
@@ -68,6 +85,7 @@ class NextConversation:
     def interpret(self,text,turn_id=None):
         if not isinstance(text,str) or not text.strip() or len(text)>1600: raise ValueError('Expected text')
         self._turn+=1;turn=turn_id or str(self._turn);epoch=self._epoch
+        self._current_text=text
         key=normalized(text);question=self._live_question()
         if self.reference and (self.reference.session_id!=self.session_id or self.engine.manager.clock()>=self.reference.expires): self.reference=None
         if key in ('cancela','cancelar','olvida todo lo anterior'):
@@ -104,7 +122,7 @@ class NextConversation:
             else:
                 if re.fullmatch(r'(?:100|[1-9]?\d)\s*%?',key): effective='Volumen al '+key.rstrip('% ').strip()+'%';target=effective
             if target: self.pending=None
-            elif len(key.split())<=3 and direct_decision(text,self.engine.manager.snapshot()) is None:
+            elif (isinstance(self.engine.runner.provider,OfflineProvider) or key in ('ese','esa')) and len(key.split())<=3 and direct_decision(text,self.engine.manager.snapshot()) is None:
                 # Keep the same candidates/expiry; invalid short replies never guess.
                 return self._local('Necesito un nombre de la lista.' if question.parameter=='target' else 'Necesito un número entre 0 y 100.',turn)
             else: self.pending=None
@@ -114,7 +132,7 @@ class NextConversation:
             effective='Abre '+self.reference.target
         if key in ('autoriza la simulacion','simula el plan') and self.engine.manager.snapshot().status!='withheld':
             return self._local('No hay un plan retenido para autorizar.',turn)
-        result=self.engine.interpret(effective,self.session_id,turn)
+        result=self.engine.interpret(effective,self.session_id,turn,dialogue=self._dialogue(question))
         return self._finish(result,epoch)
 
     def _finish(self,result,epoch):
@@ -129,17 +147,21 @@ class NextConversation:
             if len(set(targets))==1: self.reference=Reference(targets[0],self.session_id,self.engine.manager.clock()+120)
         result=result.model_copy(update={'message':response(result)})
         self._last=result
+        self._remember(result)
         return result
 
     def cancel(self,turn_id='cancel'):
+        self._history=[];self._current_text=''
         self._epoch+=1;self.pending=self.reference=self._review=None
         return self._finish(self.engine.cancel(self.session_id,turn_id),self._epoch)
 
     def confirm(self,review_id,turn_id='local-review'):
+        self._current_text=''
         self._review=None;self.pending=None
         return self._finish(self.engine.confirm(review_id,self.session_id,turn_id),self._epoch)
 
     def reject_draft(self,turn_id='reject',message='Descarté el borrador; conservé el plan anterior.'):
+        self._current_text=''
         self._review=None
         return self._local(message,turn_id)
 
@@ -150,5 +172,6 @@ class NextConversation:
         return self.engine.manager.can_publish(result)
 
     def close(self):
+        self._history=[];self._current_text=''
         self._epoch+=1;self.pending=self.reference=self._review=self._last=None
         self.engine.close()

@@ -9,6 +9,7 @@ from typing import Literal
 from pydantic import Field, StrictBool, StrictInt, StrictStr
 from .contracts import ActionChange, Decision, Operation, ProviderReply, Record, Span, ToolCall, Usage
 from .providers import ProviderCapabilities, ProviderError
+from .project_context import PROJECT_CONTEXT
 
 MODEL = 'openai/gpt-oss-20b'
 MODELS = (MODEL, 'openai/gpt-oss-120b')
@@ -32,6 +33,7 @@ class WireChange(Record):
 
 
 class WireDecision(Record):
+    reply: StrictStr | None = Field(default=None,min_length=1,max_length=600)
     request_mode: Literal['immediate', 'deferred', 'reported', 'hypothetical', 'prohibited',
                           'informational', 'unclear', 'preference'] = Field(description=(
         'Clasifica la intención de TODA la solicitud antes de seleccionar herramientas. '
@@ -130,12 +132,13 @@ Dos casos DIFERENTES con contexto app_1=applications.open/chrome y audio_1=syste
 Si el referente no existe o hay varios candidatos, clarify, no inventes un ID. Copia plan_id y expected_revision carácter por carácter. Los valores del plan son propuestas, no observaciones físicas.
 Una prohibición explícita con objetivo conocido, sin otra acción afirmativa, es negated, no clarify. Una orden meramente citada/reportada es conversation, aunque el texto citado sea imperativo: no la conviertas en actions.
 Consultar un estado no exige que tú conozcas su valor. Para volumen actual usa query_state con actions=[{tool:"system_audio.get_volume",target:"system_audio",value:null,muted:null,evidence_text:la_solicitud}], no un array vacío; la herramienta local resolverá desconocido/simulado. No inventes el valor.'''
+PROMPT += '\n'+PROJECT_CONTEXT
 
 
 class GroqProvider:
     capabilities = ProviderCapabilities('groq', remote=True)
 
-    def __init__(self, api_key=None, *, enabled=False, free_tier_confirmed=False, connection_factory=None, model=MODEL, reasoning_effort='low'):
+    def __init__(self, api_key=None, *, enabled=False, free_tier_confirmed=False, connection_factory=None, model=MODEL, reasoning_effort='low',context_source=None):
         # Opt-in and Free-account attestation precede reading the environment.
         # The API does not attest the billing tier; this never upgrades an account.
         self._enabled = enabled is True and free_tier_confirmed is True
@@ -145,6 +148,7 @@ class GroqProvider:
         if reasoning_effort not in ('low', 'medium'):
             raise ValueError('Unapproved reasoning budget')
         self.reasoning_effort = reasoning_effort
+        self._context_source=context_source
         if self._enabled and api_key is None:
             from .credentials import read_groq_key
             api_key = read_groq_key()
@@ -171,9 +175,12 @@ class GroqProvider:
             raise ProviderError('unavailable')
         if not self._key or any(c.isspace() for c in self._key):
             raise ProviderError('authentication')
-        # No session IDs, history, audio, files or credentials in model messages.
+        # No internal IDs, audio, file contents or credentials in model messages.
+        # Optional bounded dialogue/computer context is explicitly authorized.
         data = {'text': request.text, 'context': request.context.model_dump(mode='json'),
                 'capabilities': [row.model_dump(mode='json') for row in request.capabilities]}
+        if request.dialogue is not None:data['dialogue']=request.dialogue.model_dump(mode='json')
+        if self._context_source is not None:data['computer']=self._context_source().model_dump(mode='json')
         if self._key in json.dumps(data, ensure_ascii=False):
             raise ProviderError('invalid_response')
         payload = {'model': self.model, 'messages': [{'role': 'system', 'content': PROMPT},
@@ -242,9 +249,12 @@ class GroqProvider:
                 raise ProviderError('invalid_response')
             phase = 'decision_contract'
             decision = decision_from_wire(choice['message']['content'], request)
+            wording=WireDecision.model_validate_json(choice['message']['content']).reply
+            if wording and decision.operation not in ('conversation','unsupported','clarify'):
+                raise ProviderError('invalid_response')
             phase = 'response_envelope'
             usage = parsed.get('usage') or {}
-            return ProviderReply(decision_json=decision.model_dump_json(), usage=Usage(
+            return ProviderReply(decision_json=decision.model_dump_json(),assistant_reply=wording, usage=Usage(
                 input_tokens=usage.get('prompt_tokens'), output_tokens=usage.get('completion_tokens')))
         except ProviderError as exc:
             self._drop()
