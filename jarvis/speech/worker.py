@@ -55,6 +55,7 @@ def voice_worker(inbox,outbox,cancel,root,config):
                 if provider is None:
                     from jarvis.dialogue.factory import make_provider
                     provider=make_provider(root,config,cancel)
+                if len(command)>6 and hasattr(provider,'restore_budget'):provider.restore_budget(command[6])
                 if hasattr(provider,'begin_session'):
                     provider.begin_session(session_id,command[4] if len(command)>4 else None)
                 load_start=time.monotonic()
@@ -204,11 +205,14 @@ def voice_worker(inbox,outbox,cancel,root,config):
                                 break
                             finally:turn_audio=[]
                             if hasattr(provider,'diagnostic'):
+                                if hasattr(provider,'snapshot_budget'):
+                                    budget=provider.snapshot_budget()
+                                    if budget is not None:emit('provider_budget',snapshot=budget)
                                 details=provider.diagnostic()
                                 if details:
                                     emit('intelligence_decision',decision=details,stt_engine=config.engine)
                                     if config.dialogue_profile=='next':
-                                        latencies.update({k:v for k,v in details.items() if k.endswith('_seconds')})
+                                        latencies.update({k:details[k] for k in ('interpretation_seconds','validation_context_seconds') if k in details})
                             emit('dialogue_timing',seconds=time.monotonic()-t0)
                             def publishable():
                                 return not cancel.is_set() and (not hasattr(provider,'can_publish') or provider.can_publish(reply))

@@ -1,11 +1,20 @@
 """Bounded local wording; never claims that simulated state is physical state."""
-def provider_failure_message(code):
+def provider_failure_message(code,retry_after_seconds=None,quota_scope=None):
     if code=='invalid_response':
-        return 'No pude interpretar esa petición. Repítela de forma más concreta.'
+        return 'Groq no devolvió una interpretación válida. No he aplicado esa petición.'
     if code=='quota':
+        if quota_scope=='request_size':return 'La petición supera el límite de tamaño de Groq. Necesito una solicitud más breve.'
+        if quota_scope in ('tokens_day','requests_day'):return 'Groq alcanzó su límite diario. Las consultas locales siguen disponibles.'
+        if retry_after_seconds is not None:
+            import math
+            return f'Groq necesita recuperar cuota. Puedes intentarlo en unos {max(1,math.ceil(retry_after_seconds))} segundos.'
         return 'Groq alcanzó su límite de uso. Puedo seguir con consultas locales, como la hora.'
     if code=='timeout':return 'Groq tardó demasiado en responder. Inténtalo otra vez.'
     if code=='connection':return 'No pude conectar con Groq. Puedes intentar otra vez.'
+    if code=='authentication':return 'No pude autenticarme en Groq. Hay que revisar la credencial configurada.'
+    if code=='model_unavailable':return 'El modelo de Groq configurado no está disponible.'
+    if code=='busy':return 'La petición anterior todavía está terminando. Espera un momento.'
+    if code=='suspended':return 'He pausado las consultas remotas unos segundos tras varios fallos.'
     return 'El intérprete no está disponible. Puedo atender órdenes directas, como abre Steam.'
 
 
@@ -28,7 +37,7 @@ def response(outcome):
         if outcome.error == 'policy_rejected': return 'No pude validar la intención de esa propuesta. No he ejecutado acciones.'
         if outcome.disposition == 'stale': return ''
         if outcome.error == 'review_invalid': return 'Esa propuesta ya no está vigente. Pídemela otra vez.'
-        return provider_failure_message(outcome.error)
+        return provider_failure_message(outcome.error,outcome.retry_after_seconds,outcome.quota_scope)
     op=outcome.decision.operation if outcome.decision else None
     if op in ('conversation','unsupported','clarify') and outcome.assistant_reply:
         return outcome.assistant_reply

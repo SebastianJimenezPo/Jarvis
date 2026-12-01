@@ -93,6 +93,25 @@ def test_old_session_results_are_ignored(tmp_path):
     manager.process=None
 
 
+def test_numeric_provider_budget_survives_worker_release_and_is_not_logged(tmp_path,monkeypatch):
+    from jarvis.core.voice_session import VoiceSessionManager
+    received=[];manager=VoiceSessionManager(tmp_path,received.append)
+    class Process:
+        def is_alive(self):return True
+    manager.process=Process();manager.active=True;manager.session_id='s';manager.outbox=queue.Queue()
+    budget=dict(version=1,limit=None,remaining=None,reset_seconds=None,observed=0,until=time.monotonic()+21,
+        scope='tokens_minute',input_tokens=None,data_bytes=None)
+    manager.outbox.put(dict(kind='provider_budget',session_id='s',snapshot=budget))
+    manager.poll()
+    assert manager.provider_budget==budget and not received
+    manager.process=None
+    monkeypatch.setattr(manager,'_ensure_worker',lambda:None)
+    manager.inbox=queue.Queue();manager.cancel_event=threading.Event()
+    manager.start('new')
+    command=manager.inbox.get_nowait()
+    assert command[6]==budget and command[4] is None
+
+
 def test_resident_launcher_safe_for_windows_spawn(monkeypatch):
     import runpy
     from pathlib import Path

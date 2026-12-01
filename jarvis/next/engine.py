@@ -31,6 +31,7 @@ class NextEngine:
         request_id, ticket = uuid.uuid4().hex, None
         interpretation_seconds = validation_seconds = 0.0
         assistant_reply=None
+        retry_after_seconds=quota_scope=quota_origin=None
 
         def outcome(disposition, message, error=None, results=(), plan=None, policy_reason=None, provider_error_stage=None):
             return Outcome(request_id=request_id, session_id=session_id, turn_id=turn_id,
@@ -39,7 +40,8 @@ class NextEngine:
                 error=error, seconds=time.perf_counter()-start, usage=usage,
                 proposed_operation=proposed_operation, policy_reason=policy_reason, provider_error_stage=provider_error_stage,
                 timings=ProcessingTimings(interpretation_seconds=interpretation_seconds,validation_context_seconds=validation_seconds),
-                assistant_reply=assistant_reply if error is None else None)
+                assistant_reply=assistant_reply if error is None else None,
+                retry_after_seconds=retry_after_seconds,quota_scope=quota_scope,quota_origin=quota_origin)
 
         try:
             ticket = self.manager.begin_turn(text, session_id, turn_id)
@@ -78,13 +80,14 @@ class NextEngine:
             decision = None
             return outcome('stale', '', 'stale')  # No cancelled/stale text may reach TTS.
         except ProviderError as exc:
+            retry_after_seconds,quota_scope,quota_origin=exc.retry_after_seconds,exc.quota_scope,exc.quota_origin
             if route == 'provider' and not interpretation_seconds:
                 interpretation_seconds = time.perf_counter()-start
             decision = None
             self.runner.record(exc.code)
             if exc.code in ('stale', 'cancelled', 'closed'):
                 return outcome('stale', '', exc.code)
-            return outcome('unavailable', provider_failure_message(exc.code), exc.code, provider_error_stage=exc.stage)
+            return outcome('throttled' if exc.code=='quota' else 'unavailable', provider_failure_message(exc.code,retry_after_seconds,quota_scope), exc.code, provider_error_stage=exc.stage)
         except PolicyError as exc:
             decision = None
             return outcome('rejected', 'No puedo validar esa propuesta. No he ejecutado acciones.', 'policy_rejected', policy_reason=exc.reason)

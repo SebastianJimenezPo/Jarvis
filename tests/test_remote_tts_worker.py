@@ -35,6 +35,7 @@ def test_worker_arms_only_complete_speech_and_unloads_failed_remote_tts(monkeypa
         def respond(self,*_):return DialogueReply('Pregunta de prueba',True)
         def can_publish(self,*_):return True
         def mark_presented(self,*_):self.presented+=1
+        def diagnostic(self):return dict(interpretation_seconds=0,validation_context_seconds=0,retry_after_seconds=999,provider_timeout_seconds=8)
         def end_session(self):self.ended+=1
         def close(self):pass
     class TTS:
@@ -73,6 +74,7 @@ def test_worker_arms_only_complete_speech_and_unloads_failed_remote_tts(monkeypa
             assert not any(e['kind']=='voice_error' for e in events)
             latency=next(e for e in events if e['kind']=='voice_latency')
             assert 'tts_first_chunk_seconds' in latency and 'piper_first_chunk_seconds' not in latency
+            assert 'retry_after_seconds' not in latency and 'provider_timeout_seconds' not in latency
     finally:
         inbox.put(('stop',));thread.join(3)
     assert not thread.is_alive() and tts.unloaded

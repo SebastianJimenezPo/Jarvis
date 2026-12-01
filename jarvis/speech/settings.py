@@ -33,7 +33,7 @@ class VoiceConfig:
     dialogue_profile: str = 'legacy'
     next_remote: bool = False
     next_reasoning: str = 'medium'
-    next_timeout_seconds: float = 4.0
+    next_timeout_seconds: float = 8.0
     remote_stt_enabled: bool = False
     remote_stt_free_tier: bool = False
     remote_stt_timeout_seconds: float = 8.0

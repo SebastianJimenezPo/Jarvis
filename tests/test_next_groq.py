@@ -95,6 +95,110 @@ def test_cached_token_usage_is_reported_without_assuming_a_cache_hit():
     finally:p.close()
 
 
+class RateResponse(Response):
+    def __init__(self,*args,headers=None,**kwargs):super().__init__(*args,**kwargs);self.headers=headers or {}
+    def getheader(self,name):return self.headers.get(name)
+
+
+def test_token_admission_prevents_a_third_doomed_request_for_another_context():
+    from jarvis.next.rate_budget import RateBudget
+    now=[0.0]
+    responses=[RateResponse(completion(usage={'prompt_tokens':3336,'completion_tokens':500}),headers={
+        'x-ratelimit-limit-tokens':'8000','x-ratelimit-remaining-tokens':remaining,'x-ratelimit-reset-tokens':reset})
+        for remaining,reset in (('4500','26.25s'),('800','54s'),('4500','26.25s'))]
+    conn=Connection(responses);p=provider(conn);p._rate_budget=RateBudget(lambda:now[0])
+    try:
+        p.interpret(request(),RequestControl(time.monotonic()+2))
+        now[0]=4
+        p.interpret(request(),RequestControl(time.monotonic()+2))
+        for text in ('Qué hora es','Explícame la RAM','Cierra una aplicación'):
+            with pytest.raises(ProviderError) as error:p.interpret(request(text),RequestControl(time.monotonic()+2))
+            assert error.value.quota_origin=='admission' and error.value.quota_scope=='tokens_minute'
+            assert error.value.retry_after_seconds>0
+        assert len(conn.requests)==2 and not conn.closed
+        now[0]=60
+        assert p.interpret(request(),RequestControl(time.monotonic()+2)).decision_json
+        assert len(conn.requests)==3
+    finally:p.close()
+
+
+@pytest.mark.parametrize('fragment,scope',[('tokens per minute','tokens_minute'),('tokens per day','tokens_day'),('requests per day','requests_day')])
+def test_retry_after_and_quota_scope_survive_runner_without_leaking_body(fragment,scope):
+    from jarvis.next.rate_budget import RateBudget
+    now=[0.0]
+    body=json.dumps({'error':{'code':'rate_limit_exceeded','message':SECRET+' on '+fragment}}).encode()
+    conn=Connection([RateResponse(body,429,headers={'retry-after':'21'}),Response()])
+    remote=provider(conn);remote._rate_budget=RateBudget(lambda:now[0])
+    e=NextEngine(remote,review_enabled=True);e.begin_session('s')
+    try:
+        r=e.interpret(TEXT,'s')
+        assert r.error=='quota' and r.quota_scope==scope and r.quota_origin=='server'
+        assert r.disposition=='throttled'
+        assert r.retry_after_seconds==21 and SECRET not in r.model_dump_json()
+        for i in range(4):
+            e.begin_session('new'+str(i))
+            r=e.interpret('Explícame otra cosa','new'+str(i))
+            assert r.error=='quota' and r.quota_origin=='admission'
+        assert len(conn.requests)==1
+        now[0]=22
+        e.begin_session('recovered')
+        assert e.interpret(TEXT,'recovered').error is None
+        assert len(conn.requests)==2
+    finally:e.close()
+
+
+@pytest.mark.parametrize('value,expected',[('21',21),('1m2.5s',62.5),('2h1m',7260),('nan',None),('-1',None),(SECRET,None)])
+def test_rate_time_parser_never_accepts_arbitrary_header_text(value,expected):
+    from jarvis.next.rate_budget import seconds
+    assert seconds(value)==expected
+
+
+def test_quota_metadata_cannot_carry_arbitrary_text_or_nonfinite_numbers():
+    error=ProviderError('quota',retry_after_seconds=float('nan'),quota_scope=SECRET,quota_origin=SECRET)
+    assert error.retry_after_seconds is None and error.quota_scope is None and error.quota_origin is None
+    assert SECRET not in str(error.__dict__)
+
+
+def test_quota_snapshot_preserves_retry_after_across_a_new_worker():
+    from jarvis.next.rate_budget import RateBudget
+    first=RateBudget(lambda:0);first.throttle(21,'tokens_minute');state=first.snapshot()
+    second=RateBudget(lambda:5);second.restore(state)
+    with pytest.raises(ProviderError) as error:second.check(100,2048)
+    assert error.value.retry_after_seconds==16 and error.value.quota_scope=='tokens_minute'
+    assert not any(k in state for k in ('text','history','api_key','plan'))
+    other=RateBudget(lambda:22);other.restore(state);other.check(100,2048)
+    poisoned={**state,'until':SECRET};clean=RateBudget(lambda:5);clean.restore(poisoned)
+    assert clean.snapshot() is None
+
+
+@pytest.mark.parametrize('tokens',[256,1024,2048])
+def test_approved_completion_budget_is_sent_without_changing_schema_or_reasoning(tokens):
+    conn=Connection([Response()]);p=provider(conn,completion_tokens=tokens)
+    try:
+        p.interpret(request(),RequestControl(time.monotonic()+2))
+        payload=conn.requests[0][2]
+        assert payload['max_completion_tokens']==tokens
+        assert payload['response_format']['json_schema']['strict'] is True
+    finally:p.close()
+
+
+@pytest.mark.parametrize('generated,stage',[
+    ('{"reply":','schema_unparseable'),
+    ('{}','schema_missing_fields'),
+    (json.dumps(wire(reply='x'*601)),'schema_field_size'),
+    (json.dumps(wire(operation='arbitrary-invalid-operation',reply=None)),'schema_value'),
+])
+def test_schema_rejection_distinguishes_shapes_without_publishing_generated_content(generated,stage):
+    body=json.dumps({'error':{'code':'json_validate_failed','message':SECRET,'failed_generation':generated}}).encode()
+    conn=Connection([Response(body,400)]);e=NextEngine(provider(conn));e.begin_session('s')
+    try:
+        r=e.interpret(TEXT,'s')
+        assert r.error=='invalid_response' and r.provider_error_stage==stage
+        assert SECRET not in r.model_dump_json() and not r.results and not r.review
+        assert len(conn.requests)==1
+    finally:e.close()
+
+
 def user_text(payload):
     return json.loads(payload['messages'][1]['content'])['text']
 
@@ -250,7 +354,7 @@ def test_error_stage_is_a_closed_category_not_an_exception_message():
 
 
 @pytest.mark.parametrize('body,stage',[
-    (json.dumps({'error':{'code':'json_validate_failed','message':SECRET,'failed_generation':SECRET}}).encode(),'schema_rejected'),
+    (json.dumps({'error':{'code':'json_validate_failed','message':SECRET,'failed_generation':SECRET}}).encode(),'schema_unparseable'),
     (json.dumps({'error':{'code':SECRET,'message':'json_validate_failed'}}).encode(),'http_bad_request'),
     (json.dumps({'error':{'code':'json_validate_failed','failed_generation':'x'*9000}}).encode(),'http_bad_request'),
     (b'not-json','http_bad_request'),
@@ -261,7 +365,7 @@ def test_bad_request_classification_is_bounded_and_never_exposes_provider_body(b
     try:
         result=engine.interpret(TEXT,'s')
         assert result.error=='invalid_response' and result.provider_error_stage==stage
-        assert result.message=='No pude interpretar esa petición. Repítela de forma más concreta.'
+        assert result.message=='Groq no devolvió una interpretación válida. No he aplicado esa petición.'
         assert not result.results and not result.review and not result.plan.items
         assert SECRET not in result.model_dump_json()+caplog.text+str(capsys.readouterr())
         assert conn.closed and len(conn.requests)==1

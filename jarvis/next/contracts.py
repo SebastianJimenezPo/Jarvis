@@ -8,7 +8,7 @@ class Record(BaseModel):
 
 
 Parameters = dict[str, StrictInt | StrictStr | StrictBool]
-ProviderErrorStage = Literal['http_response', 'http_bad_request', 'schema_rejected', 'response_envelope', 'completion_limit', 'decision_contract']
+ProviderErrorStage = Literal['http_response', 'http_bad_request', 'schema_rejected','schema_unparseable','schema_missing_fields','schema_field_size','schema_value', 'response_envelope', 'completion_limit', 'decision_contract']
 Operation = Literal[
     'create_plan', 'append_plan', 'modify_plan', 'replace_plan', 'remove_actions',
     'cancel_subset', 'cancel_all', 'hold', 'answer_clarification', 'query_state',
@@ -171,7 +171,7 @@ class Outcome(Record):
     turn_id: StrictStr
     generation: StrictInt = Field(ge=0)
     route: Literal['direct', 'provider', 'offline']
-    disposition: Literal['simulated', 'cancelled', 'held', 'withheld', 'rejected', 'unavailable', 'stale']
+    disposition: Literal['simulated', 'cancelled', 'held', 'withheld', 'rejected', 'unavailable','throttled', 'stale']
     decision: Decision | None = None
     plan: ContextView
     results: tuple[ToolResult, ...] = ()
@@ -180,6 +180,9 @@ class Outcome(Record):
     proposed_operation: Operation | None = None
     policy_reason: PolicyReason | None = None
     provider_error_stage: ProviderErrorStage | None = None
+    retry_after_seconds: float | None = Field(default=None,ge=0,le=86400)
+    quota_scope: Literal['tokens_minute','tokens_day','requests_minute','requests_day','request_size','unknown'] | None = None
+    quota_origin: Literal['server','admission'] | None = None
     seconds: float = Field(ge=0)
     usage: Usage = Field(default_factory=Usage)
     review: PlanReview | None = None

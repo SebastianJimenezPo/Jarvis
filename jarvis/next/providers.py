@@ -11,11 +11,15 @@ ErrorCode = Literal['unavailable', 'connection', 'authentication', 'quota', 'mod
 
 
 class ProviderError(Exception):
-    def __init__(self, code: ErrorCode, stage=None):
+    def __init__(self, code: ErrorCode, stage=None,*,retry_after_seconds=None,quota_scope=None,quota_origin=None):
         if code not in ErrorCode.__args__:
             code = 'unavailable'
         self.code = code
         self.stage = stage if code == 'invalid_response' and stage in ProviderErrorStage.__args__ else None
+        self.retry_after_seconds=(float(retry_after_seconds) if code=='quota' and type(retry_after_seconds) in (int,float)
+            and math.isfinite(retry_after_seconds) and 0<=retry_after_seconds<=86400 else None)
+        self.quota_scope=quota_scope if code=='quota' and quota_scope in ('tokens_minute','tokens_day','requests_minute','requests_day','request_size','unknown') else None
+        self.quota_origin=quota_origin if code=='quota' and quota_origin in ('server','admission') else None
         super().__init__(code)  # Never retain raw provider errors, headers or credentials.
 
 
@@ -103,7 +107,8 @@ class ProviderRunner:
             try:
                 result.append(self.provider.interpret(request, control))
             except ProviderError as exc:
-                result.append(ProviderError(exc.code, exc.stage))
+                result.append(ProviderError(exc.code, exc.stage,retry_after_seconds=exc.retry_after_seconds,
+                    quota_scope=exc.quota_scope,quota_origin=exc.quota_origin))
             except Exception:
                 result.append(ProviderError('unavailable'))
             finally:
@@ -138,7 +143,7 @@ class ProviderRunner:
 
     def record(self, error=None):
         with self._lock:
-            if error in ('stale', 'cancelled', 'busy', 'suspended', 'closed'):
+            if error in ('stale', 'cancelled', 'busy', 'suspended', 'closed','quota'):
                 return
             self._failures = self._failures + 1 if error else 0
             if self._failures >= 3:

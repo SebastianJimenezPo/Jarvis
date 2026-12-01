@@ -7,6 +7,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 LAUNCH_ARGUMENTS=(
     '--profile','next','--allow-remote','--free-tier',
     '--next-stt','groq-whisper-turbo','--allow-audio-upload',
+    '--next-timeout','8',
     '--elevenlabs-voice','JBFqnCBsd6RMkjVDRZzb',
     '--allow-remote-tts','--elevenlabs-free-tier',
 )

@@ -6,10 +6,11 @@ import ssl
 import threading
 import time
 from typing import Literal
-from pydantic import Field, StrictBool, StrictInt, StrictStr
+from pydantic import Field, StrictBool, StrictInt, StrictStr,ValidationError
 from .contracts import ActionChange, Decision, Operation, ProviderReply, Record, Span, ToolCall, Usage
 from .providers import ProviderCapabilities, ProviderError
 from .project_context import PROJECT_CONTEXT
+from .rate_budget import RateBudget
 
 MODEL = 'openai/gpt-oss-20b'
 MODELS = (MODEL, 'openai/gpt-oss-120b')
@@ -68,6 +69,21 @@ def strict_schema():
                 visit(child)
     visit(schema)
     return schema
+
+
+def schema_error_stage(error):
+    """Classify shape only; never store generated text, values or reasoning."""
+    generated=error.get('failed_generation')
+    if not isinstance(generated,str):return 'schema_rejected'
+    try:parsed=json.loads(generated)
+    except (ValueError,TypeError):return 'schema_unparseable'
+    if isinstance(parsed,dict) and set(WireDecision.model_fields)-set(parsed):return 'schema_missing_fields'
+    try:WireDecision.model_validate(parsed)
+    except ValidationError as exc:
+        types={e['type'] for e in exc.errors(include_input=False,include_url=False)}
+        if types & {'string_too_long','string_too_short','too_long','too_short'}:return 'schema_field_size'
+        return 'schema_value'
+    return 'schema_rejected'
 
 
 def evidence_span(fragment, text):
@@ -138,7 +154,7 @@ PROMPT += '\n'+PROJECT_CONTEXT
 class GroqProvider:
     capabilities = ProviderCapabilities('groq', remote=True)
 
-    def __init__(self, api_key=None, *, enabled=False, free_tier_confirmed=False, connection_factory=None, model=MODEL, reasoning_effort='low',context_source=None):
+    def __init__(self, api_key=None, *, enabled=False, free_tier_confirmed=False, connection_factory=None, model=MODEL, reasoning_effort='low',context_source=None,completion_tokens=1024):
         # Opt-in and Free-account attestation precede reading the environment.
         # The API does not attest the billing tier; this never upgrades an account.
         self._enabled = enabled is True and free_tier_confirmed is True
@@ -148,7 +164,10 @@ class GroqProvider:
         if reasoning_effort not in ('low', 'medium'):
             raise ValueError('Unapproved reasoning budget')
         self.reasoning_effort = reasoning_effort
+        if type(completion_tokens)is not int or completion_tokens not in (256,1024,2048):raise ValueError('Unapproved completion budget')
+        self.completion_tokens=completion_tokens
         self._context_source=context_source
+        self._rate_budget=RateBudget()
         if self._enabled and api_key is None:
             from .credentials import read_groq_key
             api_key = read_groq_key()
@@ -185,10 +204,12 @@ class GroqProvider:
         data['text']=request.text
         if self._key in json.dumps(data, ensure_ascii=False):
             raise ProviderError('invalid_response')
+        encoded_data=json.dumps(data,ensure_ascii=False,separators=(',',':'))
+        self._rate_budget.check(len(encoded_data.encode('utf-8')),self.completion_tokens)
         payload = {'model': self.model, 'messages': [{'role': 'system', 'content': PROMPT},
-            {'role': 'user', 'content': json.dumps(data, ensure_ascii=False, separators=(',', ':'))}],
+            {'role': 'user', 'content': encoded_data}],
             'response_format': {'type': 'json_schema', 'json_schema': {'name': 'jarvis_decision', 'strict': True, 'schema': strict_schema()}},
-            'max_completion_tokens': 1024, 'reasoning_effort': self.reasoning_effort, 'stream': False, 'n': 1}
+            'max_completion_tokens': self.completion_tokens, 'reasoning_effort': self.reasoning_effort, 'stream': False, 'n': 1}
         phase = 'http_response'
         try:
             with self._lock:
@@ -205,11 +226,13 @@ class GroqProvider:
                          headers={'Authorization': 'Bearer '+self._key, 'Content-Type': 'application/json'})
             control.checkpoint()
             response = conn.getresponse()
+            retry_after=self._rate_budget.observe(response)
             if response.status != 200:
                 code = {400: 'invalid_response', 401: 'authentication', 403: 'authentication',
-                        404: 'model_unavailable', 408: 'timeout', 429: 'quota'}.get(response.status, 'connection')
-                if response.status == 400:
-                    phase='http_bad_request'
+                        404: 'model_unavailable', 408: 'timeout',413:'quota',429: 'quota'}.get(response.status, 'connection')
+                quota_scope='request_size' if response.status==413 else 'unknown'
+                if response.status in (400,413,429):
+                    if response.status==400:phase='http_bad_request'
                     # Read only a bounded error envelope. Never retain or publish
                     # message/failed_generation (which can contain user text).
                     error_body=bytearray()
@@ -223,10 +246,19 @@ class GroqProvider:
                         if len(error_body)<=8192:
                             envelope=json.loads(error_body)
                             error=envelope.get('error') if isinstance(envelope,dict) else None
-                            if isinstance(error,dict) and error.get('code')=='json_validate_failed':
-                                phase='schema_rejected'
+                            if response.status==400 and isinstance(error,dict) and error.get('code')=='json_validate_failed':
+                                phase=schema_error_stage(error)
+                            if response.status==429 and isinstance(error,dict):
+                                message=error.get('message')
+                                if isinstance(message,str):
+                                    for fragment,scope in (('tokens per minute','tokens_minute'),('tokens per day','tokens_day'),
+                                                           ('requests per minute','requests_minute'),('requests per day','requests_day')):
+                                        if fragment in message.lower():quota_scope=scope;break
                     except ProviderError:raise
                     except (ValueError,OSError,http.client.HTTPException):pass
+                if code=='quota':
+                    if response.status==429:self._rate_budget.throttle(retry_after,quota_scope)
+                    raise ProviderError(code,retry_after_seconds=retry_after,quota_scope=quota_scope,quota_origin='server')
                 raise ProviderError(code)
             body = bytearray()
             phase = 'response_envelope'
@@ -256,12 +288,15 @@ class GroqProvider:
                 raise ProviderError('invalid_response')
             phase = 'response_envelope'
             usage = parsed.get('usage') or {}
-            return ProviderReply(decision_json=decision.model_dump_json(),assistant_reply=wording, usage=Usage(
+            reply=ProviderReply(decision_json=decision.model_dump_json(),assistant_reply=wording, usage=Usage(
                 input_tokens=usage.get('prompt_tokens'), output_tokens=usage.get('completion_tokens'),
                 cached_input_tokens=(usage.get('prompt_tokens_details') or {}).get('cached_tokens')))
+            self._rate_budget.learn(reply.usage.input_tokens,len(encoded_data.encode('utf-8')),reply.usage.output_tokens)
+            return reply
         except ProviderError as exc:
             self._drop()
-            raise ProviderError(exc.code, exc.stage or phase) from None
+            raise ProviderError(exc.code, exc.stage or phase,retry_after_seconds=exc.retry_after_seconds,
+                quota_scope=exc.quota_scope,quota_origin=exc.quota_origin) from None
         except (TimeoutError, socket.timeout):
             self._drop()
             raise ProviderError('timeout') from None

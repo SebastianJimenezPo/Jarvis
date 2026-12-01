@@ -29,6 +29,7 @@ class VoiceSessionManager:
         self.timings={}
         self.dialogue_context=None
         self.last_intelligence=None
+        self.provider_budget=None  # Numeric quota state survives temporary worker release.
 
     def available(self):
         if not self.config.enabled:
@@ -68,7 +69,7 @@ class VoiceSessionManager:
         self.last_progress=time.monotonic()
         self.error=None
         self.cancel_event.clear()
-        self.inbox.put_nowait(('test_tts' if test_tts else 'session',self.session_id,preroll,acoustic_activation,self.dialogue_context,activated))
+        self.inbox.put_nowait(('test_tts' if test_tts else 'session',self.session_id,preroll,acoustic_activation,self.dialogue_context,activated,self.provider_budget))
         self.metrics['sessions_opened']+=1
 
     def feed(self,pcm,timestamp):
@@ -101,6 +102,9 @@ class VoiceSessionManager:
                     continue
                 self.last_progress=time.monotonic()
                 kind=event['kind']
+                if kind=='provider_budget':
+                    self.provider_budget=event['snapshot']
+                    continue  # Quota metadata only, not a conversation snapshot or log.
                 if kind=='context_snapshot':
                     self.dialogue_context=event['snapshot']
                     continue  # conversational content remains RAM-only, never logged

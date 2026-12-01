@@ -33,7 +33,7 @@ def main():
     parser.add_argument('--allow-remote',action='store_true')
     parser.add_argument('--free-tier',action='store_true')
     parser.add_argument('--next-reasoning',choices=['low','medium'],default='medium')
-    parser.add_argument('--next-timeout',type=float,default=4.0)
+    parser.add_argument('--next-timeout',type=float,default=8.0)
     parser.add_argument('--next-stt',choices=['moonshine-small','moonshine-tiny','whisper-base','whisper-small','groq-whisper-turbo','groq-whisper-large'],help='Temporary Next STT override; does not save voice.json')
     parser.add_argument('--allow-audio-upload',action='store_true',help='Allow only completed post-activation command audio to Groq STT')
     parser.add_argument('--stt-timeout',type=float,default=8.0)

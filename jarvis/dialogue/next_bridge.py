@@ -14,7 +14,7 @@ class NextVoiceBridge:
                 from jarvis.next.groq import GroqProvider
                 from jarvis.next.computer_context import ComputerContextSource
                 provider=GroqProvider(enabled=True,free_tier_confirmed=True,
-                    model='openai/gpt-oss-120b',reasoning_effort=config.next_reasoning,context_source=ComputerContextSource())
+                    model='openai/gpt-oss-120b',reasoning_effort=config.next_reasoning,context_source=ComputerContextSource(),completion_tokens=2048)
             conversation=NextConversation(NextEngine(provider,timeout=config.next_timeout_seconds,
                 review_enabled=True,cancelled=cancel.is_set))
         self.conversation=conversation
@@ -25,6 +25,14 @@ class NextVoiceBridge:
         self.conversation.begin_session(str(session_id))
         self._reply=self._outcome=None
         self._presented=False
+
+    def snapshot_budget(self):
+        budget=getattr(self.conversation.engine.runner.provider,'_rate_budget',None)
+        return budget.snapshot() if budget else None
+
+    def restore_budget(self,state):
+        budget=getattr(self.conversation.engine.runner.provider,'_rate_budget',None)
+        if budget:budget.restore(state)
 
     def respond(self,utterance,diagnostic_echo=False):
         if utterance.session_id!=self.conversation.session_id or self.cancel_event.is_set():
@@ -66,6 +74,9 @@ class NextVoiceBridge:
             validation_context_seconds=r.timings.validation_context_seconds,
             pending_question=self.conversation.pending is not None,review_pending=bool(r.review),executed=False)
         data.update(input_tokens=r.usage.input_tokens,output_tokens=r.usage.output_tokens,cached_input_tokens=r.usage.cached_input_tokens)
+        data.update(retry_after_seconds=r.retry_after_seconds,quota_scope=r.quota_scope,quota_origin=r.quota_origin)
+        data.update(completion_budget=getattr(self.conversation.engine.runner.provider,'completion_tokens',None),
+            provider_timeout_seconds=self.conversation.engine.runner.timeout)
         if self.log_details:
             data['plan']=[dict(action_id=item.action_id,tool=item.call.tool,target=item.call.target,parameters=item.call.parameters) for item in r.plan.items]
             data['plan_status']=r.plan.status

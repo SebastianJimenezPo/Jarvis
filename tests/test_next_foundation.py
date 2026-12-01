@@ -238,7 +238,7 @@ def test_snapshot_and_outcome_mutation_do_not_modify_authoritative_plan():
         e.close()
 
 
-@pytest.mark.parametrize('error', ['connection', 'authentication', 'quota', 'model_unavailable'])
+@pytest.mark.parametrize('error', ['connection', 'authentication', 'model_unavailable'])
 def test_normalized_errors_suspend_provider_but_leave_direct_path_working(error):
     def fail(*_):
         raise ProviderError(error)
