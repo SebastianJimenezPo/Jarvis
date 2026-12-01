@@ -19,11 +19,11 @@ class ComputerContext(Record):
     ram_gib: float | None = Field(default=None,ge=0,le=65536)
     cpu_model: StrictStr | None = Field(default=None,max_length=120)
     gpu_models: tuple[Annotated[StrictStr,Field(max_length=120)],...] = Field(default=(),max_length=4)
+    application_names: tuple[Annotated[StrictStr,Field(max_length=100)],...] = Field(default=(),max_length=40)
+    application_inventory_complete: bool = False
     memory_available_gib: float | None = Field(default=None,ge=0,le=65536)
     system_disk_free_gib: float | None = Field(default=None,ge=0)
     system_disk_total_gib: float | None = Field(default=None,ge=0)
-    application_names: tuple[Annotated[StrictStr,Field(max_length=100)],...] = Field(default=(),max_length=40)
-    application_inventory_complete: bool = False
     observed_local_time: StrictStr = Field(max_length=80)
     timezone_name: StrictStr = Field(max_length=80)
     observation_scope: Literal['System metadata and partial installed application names; not running state or tool availability.'] = 'System metadata and partial installed application names; not running state or tool availability.'

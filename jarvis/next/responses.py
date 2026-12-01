@@ -2,6 +2,10 @@
 def provider_failure_message(code):
     if code=='invalid_response':
         return 'No pude interpretar esa petición. Repítela de forma más concreta.'
+    if code=='quota':
+        return 'Groq alcanzó su límite de uso. Puedo seguir con consultas locales, como la hora.'
+    if code=='timeout':return 'Groq tardó demasiado en responder. Inténtalo otra vez.'
+    if code=='connection':return 'No pude conectar con Groq. Puedes intentar otra vez.'
     return 'El intérprete no está disponible. Puedo atender órdenes directas, como abre Steam.'
 
 

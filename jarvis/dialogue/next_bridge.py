@@ -65,6 +65,7 @@ class NextVoiceBridge:
             interpretation_seconds=r.timings.interpretation_seconds,
             validation_context_seconds=r.timings.validation_context_seconds,
             pending_question=self.conversation.pending is not None,review_pending=bool(r.review),executed=False)
+        data.update(input_tokens=r.usage.input_tokens,output_tokens=r.usage.output_tokens,cached_input_tokens=r.usage.cached_input_tokens)
         if self.log_details:
             data['plan']=[dict(action_id=item.action_id,tool=item.call.tool,target=item.call.target,parameters=item.call.parameters) for item in r.plan.items]
             data['plan_status']=r.plan.status

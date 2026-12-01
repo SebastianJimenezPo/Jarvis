@@ -177,10 +177,12 @@ class GroqProvider:
             raise ProviderError('authentication')
         # No internal IDs, audio, file contents or credentials in model messages.
         # Optional bounded dialogue/computer context is explicitly authorized.
-        data = {'text': request.text, 'context': request.context.model_dump(mode='json'),
-                'capabilities': [row.model_dump(mode='json') for row in request.capabilities]}
-        if request.dialogue is not None:data['dialogue']=request.dialogue.model_dump(mode='json')
+        # Stable prefix first for provider-side prompt caching; variable text last.
+        data = {'capabilities': [row.model_dump(mode='json') for row in request.capabilities]}
         if self._context_source is not None:data['computer']=self._context_source().model_dump(mode='json')
+        data['context']=request.context.model_dump(mode='json')
+        if request.dialogue is not None:data['dialogue']=request.dialogue.model_dump(mode='json')
+        data['text']=request.text
         if self._key in json.dumps(data, ensure_ascii=False):
             raise ProviderError('invalid_response')
         payload = {'model': self.model, 'messages': [{'role': 'system', 'content': PROMPT},
@@ -255,7 +257,8 @@ class GroqProvider:
             phase = 'response_envelope'
             usage = parsed.get('usage') or {}
             return ProviderReply(decision_json=decision.model_dump_json(),assistant_reply=wording, usage=Usage(
-                input_tokens=usage.get('prompt_tokens'), output_tokens=usage.get('completion_tokens')))
+                input_tokens=usage.get('prompt_tokens'), output_tokens=usage.get('completion_tokens'),
+                cached_input_tokens=(usage.get('prompt_tokens_details') or {}).get('cached_tokens')))
         except ProviderError as exc:
             self._drop()
             raise ProviderError(exc.code, exc.stage or phase) from None

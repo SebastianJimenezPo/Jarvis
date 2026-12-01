@@ -16,7 +16,7 @@ def nonaction(request,operation='conversation',reply='Respuesta sobre el computa
         expected_revision=request.context.revision).model_dump_json(),assistant_reply=reply)
 
 
-@pytest.mark.parametrize('text',['qué hora es','cierra Steam','cierra esa aplicación'])
+@pytest.mark.parametrize('text',['qué fecha es','cierra Steam','cierra esa aplicación'])
 def test_short_new_topic_reaches_semantic_provider_with_pending_question(text):
     seen=[]
     def answer(request,_):
@@ -140,3 +140,39 @@ def test_voice_diagnostics_do_not_export_conversational_replies_or_history():
         assert 'privada' not in json.dumps(bridge.diagnostic())
         bridge.end_session();assert not c._history
     finally:bridge.close()
+
+
+@pytest.mark.parametrize('text',['qué hora es','¿Qué hora es?','dime la hora','hora actual'])
+def test_clock_uses_local_observation_even_when_remote_quota_is_exhausted(text):
+    from jarvis.next.providers import ProviderError
+    calls=[]
+    def unavailable(req,_):calls.append(req);raise ProviderError('quota')
+    c=NextConversation(NextEngine(FakeProvider(unavailable)),local_time=lambda:datetime(2026,11,30,20,17))
+    c.begin_session('s')
+    try:
+        c.interpret('Abre una aplicación');r=c.interpret(text)
+        assert r.message=='Son las 20:17.' and r.route=='direct' and r.error is None
+        assert not calls and not r.results and not r.review and c.pending is None
+    finally:c.close()
+
+
+def test_compound_or_negated_clock_questions_still_reach_the_interpreter():
+    seen=[]
+    def answer(req,_):seen.append(req.text);return nonaction(req)
+    c=NextConversation(NextEngine(FakeProvider(answer)));c.begin_session('s')
+    try:
+        for text in ('Qué hora es y abre Steam','No me digas qué hora es','Dijo «qué hora es»'):
+            assert c.interpret(text).route=='provider'
+        assert len(seen)==3
+    finally:c.close()
+
+
+def test_quota_is_explained_without_claiming_an_outage_and_clock_keeps_working():
+    from jarvis.next.providers import ProviderError
+    def fail(*_):raise ProviderError('quota')
+    c=NextConversation(NextEngine(FakeProvider(fail)),local_time=lambda:datetime(2026,11,30,20,17));c.begin_session('s')
+    try:
+        r=c.interpret('Explícame cómo funciona este equipo')
+        assert r.error=='quota' and 'límite de uso' in r.message and 'no está disponible' not in r.message
+        assert c.interpret('qué hora es').message=='Son las 20:17.'
+    finally:c.close()

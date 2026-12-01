@@ -133,6 +133,7 @@ class DialogueContext(Record):
 class Usage(Record):
     input_tokens: StrictInt | None = Field(default=None, ge=0)
     output_tokens: StrictInt | None = Field(default=None, ge=0)
+    cached_input_tokens: StrictInt | None = Field(default=None,ge=0)
 
 
 class ProviderReply(Record):

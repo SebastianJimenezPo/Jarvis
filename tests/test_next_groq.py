@@ -84,6 +84,17 @@ def test_groq_strict_request_minimizes_data_and_reuses_connection():
     assert conn.closed and SECRET not in repr(p)
 
 
+def test_cached_token_usage_is_reported_without_assuming_a_cache_hit():
+    conn=Connection([Response(completion(usage={'prompt_tokens':120,'completion_tokens':80,'prompt_tokens_details':{'cached_tokens':100}}))])
+    p=provider(conn)
+    try:
+        r=p.interpret(request(),RequestControl(time.monotonic()+2))
+        assert r.usage.cached_input_tokens==100 and r.usage.input_tokens==120
+        data=json.loads(conn.requests[0][2]['messages'][1]['content'])
+        assert list(data)[0]=='capabilities' and list(data)[-1]=='text'
+    finally:p.close()
+
+
 def user_text(payload):
     return json.loads(payload['messages'][1]['content'])['text']
 

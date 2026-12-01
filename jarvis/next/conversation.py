@@ -3,6 +3,7 @@
 No evaluator oracle, persistent memory, physical tools, or general language parser.
 """
 from dataclasses import dataclass
+from datetime import datetime
 import re
 import unicodedata
 import uuid
@@ -37,12 +38,13 @@ class Reference:
 
 
 class NextConversation:
-    def __init__(self,engine=None):
+    def __init__(self,engine=None,*,local_time=None):
         self.engine=engine or NextEngine(review_enabled=True)
         self.session_id='cli';self.pending=None;self.reference=None;self._review=None
         self._turn=0;self._epoch=0;self._last=None;self._question_generation=None
         self._review_deadline=0
         self._history=[];self._current_text=''
+        self._local_time=local_time or (lambda:datetime.now().astimezone())
 
     def begin_session(self,session_id):
         self._epoch+=1;self.session_id=session_id
@@ -100,6 +102,9 @@ class NextConversation:
             self._review=None
             return self._local('Descarté el borrador; conservé el plan anterior.',turn)
         self._review=None  # Every ordinary new turn supersedes a confirmation.
+        if key.lstrip('¿¡') in ('que hora es','dime la hora','hora actual'):
+            self.pending=None
+            return self._local('Son las '+self._local_time().strftime('%H:%M')+'.',turn)
         courtesies={'hola':'Hola. Estoy disponible en simulación.','gracias':'Con gusto.','adios':'Hasta luego.',
                     'hasta luego':'Hasta luego.','me escuchas':'Sí, te escucho.','me escuchas bien':'Sí, te escucho.'}
         if key in courtesies: return self._local(courtesies[key],turn)
