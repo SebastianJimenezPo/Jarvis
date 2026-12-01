@@ -13,6 +13,7 @@ import ssl
 import threading
 import time
 import uuid
+import queue
 import numpy as np
 from .tts_credentials import read_key
 
@@ -151,6 +152,44 @@ class ElevenLabsAdapter:
         except SynthesisError:raise
         except Exception:raise SynthesisError('invalid_response') from None
 
+    def _pcm_stream(self,path,body):
+        """Download independently of speaker pacing; at most MAX_PCM buffered.
+
+        The transport keeps its deadline. Playing or pausing between yielded
+        chunks cannot consume that network budget after download completed.
+        """
+        chunks=queue.Queue(maxsize=MAX_PCM//4096+4)
+        done=threading.Event();error=[];generation=self._generation
+        def download():
+            pending=bytearray();first=True
+            try:
+                for part in self._request('POST',path,body):
+                    self._check(generation,float('inf'))
+                    if first:
+                        chunks.put_nowait(part);first=False
+                    else:
+                        pending.extend(part)
+                        while len(pending)>=4096:
+                            chunks.put_nowait(bytes(pending[:4096]));del pending[:4096]
+                if pending:chunks.put_nowait(bytes(pending))
+            except SynthesisError as exc:error.append(exc.code)
+            except Exception:error.append('connection')
+            finally:done.set()
+        worker=threading.Thread(target=download,name='jarvis-tts-download',daemon=True);worker.start()
+        completed=False
+        try:
+            while not done.is_set() or not chunks.empty():
+                self._check(generation,float('inf'))
+                if error:raise SynthesisError(error[0])
+                try:part=chunks.get(timeout=.02)
+                except queue.Empty:continue
+                yield part
+            if error:raise SynthesisError(error[0])
+            completed=True
+        finally:
+            if not completed:self.cancel()
+            worker.join(.3)
+
     def subscription(self):
         data=self._json('/v1/user/subscription')
         used,limit=data.get('character_count'),data.get('character_limit')
@@ -198,7 +237,7 @@ class ElevenLabsAdapter:
         if cached is not None:
             self.last_metrics=dict(cache_hit=True,first_chunk_seconds=time.perf_counter()-start)
             for offset in range(0,len(cached),4096):
-                self._check(generation,deadline)
+                self._check(generation,float('inf'))
                 yield PCMChunk(np.frombuffer(cached[offset:offset+4096],dtype='<i2').astype(np.float32)/32768*self.volume)
             return
         # Recheck real Free tier/remaining allowance before every uncached POST.
@@ -206,7 +245,7 @@ class ElevenLabsAdapter:
         if self._key and self._key in text:raise SynthesisError('invalid_response')
         body=json.dumps(dict(text=text,model_id=MODEL,language_code='es'),ensure_ascii=False).encode()
         pcm=bytearray();tail=b'';first=True
-        for part in self._request('POST',f'/v1/text-to-speech/{self.voice_id}/stream?output_format=pcm_24000',body):
+        for part in self._pcm_stream(f'/v1/text-to-speech/{self.voice_id}/stream?output_format=pcm_24000',body):
             self._check(generation,time.monotonic()+self.timeout)
             tail+=part;size=len(tail)//2*2
             if not size:continue

@@ -190,3 +190,35 @@ def test_tts_key_env_is_independent_of_groq(monkeypatch):
 def test_secret_echo_in_metadata_is_never_displayed(tmp_path):
     obj,_=adapter(tmp_path,[Response([b'{"voices":[],"detail":"test-secret"}'])])
     with pytest.raises(SynthesisError,match='^invalid_response$'):obj.voices()
+
+
+@pytest.mark.parametrize('cached',[False,True])
+def test_slow_playback_does_not_expire_completed_download_or_cache(tmp_path,cached):
+    obj,conn=adapter(tmp_path,[subscription(),Response([PCM,PCM])],timeout=.3)
+    if cached:list(obj.synthesize(TEXT))
+    stream=obj.synthesize(TEXT);first=next(stream)
+    deadline=time.monotonic()+1
+    while obj._slot.locked() and time.monotonic()<deadline:time.sleep(.005)
+    assert not obj._slot.locked()
+    time.sleep(.4)  # Speaker/consumer pacing exceeds the network timeout.
+    rest=list(stream)
+    assert sum(len(c.audio_float_array) for c in [first,*rest])==8
+    assert len(conn.calls)==2
+    assert obj._cache_path(TEXT).exists()
+    obj.unload()
+
+
+def test_audio_download_still_times_out_and_closes_a_blocked_socket(tmp_path):
+    closed=threading.Event()
+    class BlockedResponse(Response):
+        def read1(self,_):
+            assert closed.wait(2),'Network watchdog did not close transport'
+            raise OSError('private provider details')
+    class Socket(Connection):
+        def close(self):super().close();closed.set()
+    conn=Socket([subscription(),BlockedResponse([])])
+    obj=ElevenLabsAdapter('voiceA',enabled=True,free_tier_confirmed=True,api_key='test-secret',
+        connection_factory=lambda _:conn,cache_dir=tmp_path,timeout=.2)
+    with pytest.raises(SynthesisError,match='timeout'):list(obj.synthesize(TEXT))
+    assert conn.closed and len(conn.calls)==2 and not list(tmp_path.iterdir())
+    obj.unload()
