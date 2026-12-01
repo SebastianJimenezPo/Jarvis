@@ -33,15 +33,18 @@ Pasaron **707 pruebas headless**, con cinco de modelos/nativo/GUI excluidas. Se 
 
 La comprobación adicional de límites de política cubrió 49 combinaciones de respuestas forzadas: cero resultados de herramientas sin revisión y cero mutaciones de estado. Se conservó la posibilidad de ofrecer 21 borradores revisables. Estos casos comprueban las barreras de la implementación, no la precisión general del modelo.
 
-Hubo tres consultas de desarrollo reales a Groq 120B Medium, sin reintentos ni otras llamadas de interpretación por turno:
+Hubo cuatro consultas de desarrollo reales a Groq 120B Medium, sin reintentos ni otras llamadas de interpretación por turno:
 
 | Consulta controlada | Resultado | Interpretación | Tokens entrada/salida |
 |---|---|---:|---:|
 | «qué hora es», después de «Abre una aplicación» | `conversation`, respondió la hora en vez de pedir otra aplicación | 1,528 s | 3601 / 338 |
 | «Cierra Steam», después de la misma pregunta pendiente | `unsupported`, explicó que cerrar no está habilitado | 1,393 s | 3632 / 307 |
 | «¿Por qué no puedes hacerlo?», a continuación del cierre | `conversation`, explicó la limitación usando el contexto enviado | 1,572 s | 3654 / 443 |
+| «Necesito que abras Steam y pongas el volumen al treinta por ciento» | `create_plan`, borrador con apertura y ajuste de volumen retenido para revisión | 2,261 s | 3605 / 518 |
 
-No hubo error, acciones ni propuestas de ejecución en esos tres resultados. La primera consulta se realizó antes de normalizar la etiqueta regional a offset UTC; se comprobó la respuesta de hora, no una nueva evaluación geográfica. La respuesta al seguimiento fue genérica; esta muestra no demuestra resolución perfecta de todos los referentes. Son ejemplos de desarrollo conocidos, no un conjunto reservado, evaluación de voz física ni latencia hasta oír la respuesta. No se enviaron audios ni texto personal para estas consultas y no se sintetizaron respuestas nuevas en ElevenLabs. El contexto adicional consume tokens de la cuota Free: estos valores no equivalen a una garantía de saldo o capacidad para mantener conversaciones ilimitadas.
+No hubo error en las cuatro consultas. Las tres primeras no produjeron acciones ni propuestas; la cuarta produjo únicamente un borrador con `applications.open` y `system_audio.set_volume`, sin resultados de herramientas ni ejecución física. La primera consulta se realizó antes de normalizar la etiqueta regional a offset UTC; se comprobó la respuesta de hora, no una nueva evaluación geográfica. La respuesta al seguimiento fue genérica; esta muestra no demuestra resolución perfecta de todos los referentes. Son ejemplos de desarrollo conocidos, no un conjunto reservado, evaluación de voz física ni latencia hasta oír la respuesta. No se enviaron audios ni texto personal para estas consultas y no se sintetizaron respuestas nuevas en ElevenLabs. El contexto adicional consume tokens de la cuota Free: estos valores no equivalen a una garantía de saldo o capacidad para mantener conversaciones ilimitadas.
+
+La implementación `c8a8082` pasó los dos trabajos de CI (`headless-windows` y `next-offline`). Jarvis se reinició con el lanzador de George para cargar esta versión; la aceptación hablada de estas nuevas capacidades corresponde a la siguiente prueba del usuario.
 
 ## Qué queda pendiente
 
