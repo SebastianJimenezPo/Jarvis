@@ -1,0 +1,175 @@
+{
+  "baseline_commit": "91696e6",
+  "method": "Controlled synthetic development probes. No personal transcript, raw server body, reasoning text, machine inventory, microphone, TTS or physical execution saved.",
+  "before_admission": {
+    "completion_budget": 1024,
+    "observations": [
+      {
+        "http_status": 200,
+        "input_tokens": 3336,
+        "output_tokens": 538,
+        "limit_tokens": 8000,
+        "remaining_tokens": 4533,
+        "seconds": 1.7109885001555085
+      },
+      {
+        "http_status": 200,
+        "input_tokens": 3351,
+        "output_tokens": 529,
+        "limit_tokens": 8000,
+        "remaining_tokens": 857,
+        "seconds": 1.6368981001432985
+      },
+      {
+        "http_status": 429,
+        "limit_tokens": 8000,
+        "remaining_tokens": 719,
+        "retry_after_seconds": 21,
+        "seconds": 0.6186508999671787
+      }
+    ]
+  },
+  "stress_1024": {
+    "case": "stress",
+    "completion_budget": 1024,
+    "deadline_seconds": 8,
+    "observations": [
+      {
+        "http_status": 200,
+        "x-ratelimit-limit-tokens": "8000",
+        "x-ratelimit-remaining-tokens": "4443",
+        "prompt_tokens": 3363,
+        "completion_tokens": 842,
+        "reasoning_tokens": 589,
+        "finish_reason": "stop"
+      }
+    ],
+    "error": null,
+    "stage": null,
+    "seconds": 2.6260754999238998,
+    "proposed_operation": "create_plan",
+    "proposed_actions": 7,
+    "physical_actions": 0,
+    "tool_results": 0,
+    "method": "One synthetic request; no retries, microphone, TTS, raw response, reasoning text or machine inventory saved."
+  },
+  "controlled_low_budget_256": {
+    "case": "compound",
+    "completion_budget": 256,
+    "deadline_seconds": 8,
+    "observations": [
+      {
+        "http_status": 400,
+        "x-ratelimit-limit-tokens": "8000",
+        "x-ratelimit-remaining-tokens": "4526",
+        "json_validation_failure": true,
+        "mentions_token_budget": false,
+        "generation_characters": 0,
+        "generation_complete_json": false
+      }
+    ],
+    "error": "invalid_response",
+    "stage": "schema_unparseable",
+    "seconds": 1.3429897997993976,
+    "proposed_operation": null,
+    "proposed_actions": 0,
+    "physical_actions": 0,
+    "tool_results": 0,
+    "method": "One synthetic request; no retries, microphone, TTS, raw response, reasoning text or machine inventory saved."
+  },
+  "compound_2048": {
+    "case": "compound",
+    "completion_budget": 2048,
+    "deadline_seconds": 8,
+    "observations": [
+      {
+        "http_status": 200,
+        "x-ratelimit-limit-tokens": "8000",
+        "x-ratelimit-remaining-tokens": "4525",
+        "prompt_tokens": 3334,
+        "completion_tokens": 966,
+        "reasoning_tokens": 712,
+        "finish_reason": "stop"
+      }
+    ],
+    "error": null,
+    "stage": null,
+    "seconds": 2.7943647000938654,
+    "proposed_operation": "create_plan",
+    "proposed_actions": 7,
+    "physical_actions": 0,
+    "tool_results": 0,
+    "method": "One synthetic request; no retries, microphone, TTS, raw response, reasoning text or machine inventory saved."
+  },
+  "after_admission": {
+    "completion_budget": 2048,
+    "deadline_seconds": 8,
+    "results": [
+      {
+        "case": "clock",
+        "error": null,
+        "quota_origin": null,
+        "quota_scope": null,
+        "retry_after_seconds": null,
+        "seconds": 1.9800717998296022,
+        "http_requests_so_far": 1,
+        "tool_results": 0
+      },
+      {
+        "case": "broad",
+        "error": "quota",
+        "quota_origin": "admission",
+        "quota_scope": "tokens_minute",
+        "retry_after_seconds": 11.979769432314411,
+        "seconds": 0.0013807001523673534,
+        "http_requests_so_far": 1,
+        "tool_results": 0
+      },
+      {
+        "case": "compound",
+        "error": "quota",
+        "quota_origin": "admission",
+        "quota_scope": "tokens_minute",
+        "retry_after_seconds": 11.979769432218745,
+        "seconds": 0.0014188999775797129,
+        "http_requests_so_far": 1,
+        "tool_results": 0
+      },
+      {
+        "case": "recovery independent query",
+        "error": null,
+        "quota_origin": null,
+        "seconds": 1.0371363000012934,
+        "http_requests_so_far": 2,
+        "tool_results": 0
+      }
+    ],
+    "observations": [
+      {
+        "http_status": 200,
+        "x-ratelimit-limit-tokens": "8000",
+        "x-ratelimit-remaining-tokens": "4565",
+        "prompt_tokens": 3309,
+        "completion_tokens": 619,
+        "reasoning_tokens": 537,
+        "finish_reason": "stop"
+      },
+      {
+        "http_status": 200,
+        "x-ratelimit-limit-tokens": "8000",
+        "x-ratelimit-remaining-tokens": "2573",
+        "prompt_tokens": 3309,
+        "completion_tokens": 380,
+        "reasoning_tokens": 313,
+        "finish_reason": "stop"
+      }
+    ],
+    "method": "Explicit finite development sequence, not application retries. API clock forced through text engine; no physical tools, TTS, microphone, raw content or machine inventory recorded."
+  },
+  "limitations": [
+    "Development cases, not held-out accuracy evaluation.",
+    "The 256-token failure does not prove the historical 1024-token schema failure had the same cause.",
+    "Admission is an estimate based on server headers; other clients, missing headers and app restarts can still lead to a server quota response.",
+    "No claim of zero future provider failures or unlimited Free usage."
+  ]
+}

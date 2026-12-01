@@ -32,6 +32,8 @@ Introduce la clave cuando aparezca la solicitud oculta. No la pegues en el chat 
 
 Este lanzador incluye los permisos específicos ya elegidos para Groq y ElevenLabs. No cambia el inicio automático de Windows ni requiere un archivo `.ps1`.
 
+El perfil contextual actual dispone de 2048 tokens de salida para Groq y un plazo máximo de interpretación de 8 s. El control de cuota es general, con espera orientativa si falta margen; no significa que el servicio Free sea ilimitado. [Diagnóstico y verificación](general_provider_reliability_2026_11_30.md).
+
 Inventario de la cuenta (solo GET, sin generar audio):
 
 ```powershell
