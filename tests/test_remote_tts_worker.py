@@ -10,7 +10,7 @@ from jarvis.speech.settings import VoiceConfig
 from jarvis.speech.elevenlabs_adapter import SynthesisError, PCMChunk
 
 
-@pytest.mark.parametrize('failure',[None,'quota','cancelled','invalid_response'])
+@pytest.mark.parametrize('failure',[None,'quota','cancelled','invalid_response','tray_cancel'])
 def test_worker_arms_only_complete_speech_and_unloads_failed_remote_tts(monkeypatch,tmp_path,failure):
     from jarvis.speech.worker import voice_worker
     from jarvis.speech import recognition, elevenlabs_adapter, piper_adapter
@@ -44,6 +44,9 @@ def test_worker_arms_only_complete_speech_and_unloads_failed_remote_tts(monkeypa
         def load(self):pass
         def synthesize(self,text):
             yield PCMChunk(np.zeros(4,dtype=np.float32))
+            if failure == 'tray_cancel':
+                cancel.set()
+                raise SynthesisError('cancelled')
             if failure:raise SynthesisError(failure)
         def unload(self):self.unloaded=True
     class Playback:
@@ -68,7 +71,11 @@ def test_worker_arms_only_complete_speech_and_unloads_failed_remote_tts(monkeypa
             item=outbox.get(timeout=4);events.append(item)
             if item['kind'] in ('session_end','voice_error'):break
         assert provider.presented==(0 if failure else 1)
-        if failure:
+        if failure == 'tray_cancel':
+            assert events[-1]['kind'] == 'session_end' and events[-1]['reason'] == 'cancelled'
+            assert provider.ended and not any(e['kind']=='voice_error' for e in events)
+            assert sum(e['kind']=='cancelled' for e in events) == 1
+        elif failure:
             assert events[-1]['error']=='TTS: '+failure and tts.unloaded and provider.ended
         else:
             assert not any(e['kind']=='voice_error' for e in events)

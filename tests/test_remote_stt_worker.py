@@ -36,6 +36,9 @@ def run_worker(monkeypatch,tmp_path,preroll,packets=(),error=None,acoustic=False
         def finish_turn(self):
             self.finishes+=1
             self.uploaded.extend(self.buffered);self.buffered.clear()
+            if error == 'tray_cancel':
+                cancel.set()
+                raise SpeechRecognitionError('cancelled')
             if error:raise SpeechRecognitionError(error)
             return 'Abre Steam'
         def cancel_turn(self):self.cancels+=1;self.buffered.clear()
@@ -126,6 +129,13 @@ def test_remote_transcription_error_ends_session_without_interpretation(monkeypa
     assert stt.finishes==1 and provider.responses==0 and provider.endings==1
     assert any(e['kind']=='transcription_error' and e['code']==error for e in events)
     assert any(e['kind']=='session_end' and e['reason']=='stt_'+error for e in events)
+
+
+def test_tray_cancel_during_transcription_is_not_an_outage(monkeypatch,tmp_path):
+    _,provider,events=run_worker(monkeypatch,tmp_path,b'',packets=[(2,pcm(12000))],error='tray_cancel')
+    assert provider.responses == 0 and provider.endings == 1
+    assert events[-1]['reason'] == 'cancelled'
+    assert not any(e['kind'] in ('transcription_error','voice_error','transcript') for e in events)
 
 
 @pytest.mark.parametrize('engine', ['groq-whisper-turbo', 'moonshine-small'])

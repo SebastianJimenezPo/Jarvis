@@ -40,6 +40,18 @@ def voice_worker(inbox,outbox,cancel,root,config):
             provider.end_session()
     def state(value):
         emit('voice_state',state=value)
+
+    def end_if_cancelled():
+        # In Next the tray button closes this activation, including follow-up
+        # listening. The supervisor clears the event only on the next activation.
+        if config.dialogue_profile != 'next' or not cancel.is_set():
+            return False
+        if stt:
+            stt.cancel_turn()
+        emit('cancelled')
+        emit('session_end', reason='cancelled')
+        return True
+
     try:
         while True:
             command=inbox.get()
@@ -65,6 +77,8 @@ def voice_worker(inbox,outbox,cancel,root,config):
                         tts.load()
                     state('SPEAKING')
                     SpeechPlaybackManager(config.output_device).play(tts.synthesize('Hola. El motor de voz de Jarvis está funcionando.'),cancel,emit)
+                    if end_if_cancelled():
+                        continue
                     time.sleep(config.echo_guard_seconds)
                     emit('session_end',reason='tts_test')
                     continue
@@ -104,7 +118,8 @@ def voice_worker(inbox,outbox,cancel,root,config):
                         emit('session_end',reason='session_cap')
                         break
                     if cancel.is_set():
-                        if config.dialogue_profile=='next':provider.cancel()
+                        if end_if_cancelled():
+                            break
                         stt.cancel_turn()
                         emit('cancelled')
                         cancel.clear()
@@ -181,12 +196,16 @@ def voice_worker(inbox,outbox,cancel,root,config):
                                 stt.cancel_turn();text=''
                             else:text=strip_wake_prefix(stt.finish_turn())
                         except SpeechRecognitionError as exc:
+                            if end_if_cancelled():
+                                break
                             stt.cancel_turn()
                             emit('transcription_error',code=exc.code)
                             emit('session_end',reason='stt_'+exc.code)
                             end=True
                             break
                         latencies['stt_finalize_seconds']=time.monotonic()-t0
+                        if end_if_cancelled():
+                            break
                         transcripts.publish(turn_id,text,True)
                         emit('transcription_timing',finalize_seconds=time.monotonic()-t0,
                              voice_end_to_final_seconds=time.monotonic()-voice_end)
@@ -255,8 +274,9 @@ def voice_worker(inbox,outbox,cancel,root,config):
                                 if played[0] and publishable() and hasattr(provider,'mark_presented'):
                                     provider.mark_presented(reply)
                                 emit('playback_ended',cancelled=cancel.is_set())
-                                if cancel.is_set() and config.dialogue_profile=='next':provider.cancel()
-                                cancel.clear()
+                                if config.dialogue_profile!='next':cancel.clear()
+                            if end_if_cancelled():
+                                break
                             if reply.end_session:
                                 time.sleep(config.echo_guard_seconds)
                                 emit('session_end',reason='farewell')
@@ -277,6 +297,8 @@ def voice_worker(inbox,outbox,cancel,root,config):
                 if stt:
                     stt.cancel_turn()
             except Exception as exc:
+                if isinstance(exc,SynthesisError) and end_if_cancelled():
+                    continue
                 emit('voice_error',error=('TTS: '+exc.code if isinstance(exc,SynthesisError) else f'{type(exc).__name__}: fallo del perfil Next' if config.dialogue_profile=='next' else f'{type(exc).__name__}: {exc}'))
                 if stt:
                     stt.unload()

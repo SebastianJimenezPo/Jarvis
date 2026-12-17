@@ -15,7 +15,7 @@ def voice_name(config):
     return 'ElevenLabs'
 
 
-def session_notice(reason):
+def session_notice(reason, error=None):
     # Only fixed messages reach Windows notifications, never transcripts or exceptions.
     if reason == 'stt_turn_too_long':
         return 'La orden superó el tiempo de captura. La descarté. Llama a Jarvis y repítela en partes.'
@@ -25,6 +25,15 @@ def session_notice(reason):
         return 'No pude acceder a la transcripción. Revisa la credencial de Groq.'
     if reason.startswith('stt_') and reason != 'stt_cancelled':
         return 'No pude transcribir la orden. Llama a Jarvis e inténtalo de nuevo.'
+    if reason == 'voice_error' and isinstance(error, str) and error.startswith('TTS: '):
+        if error == 'TTS: quota':
+            return 'Se alcanzó el límite de voz de ElevenLabs.'
+        if error == 'TTS: free_plan_required':
+            return 'La voz remota está desactivada porque ElevenLabs no confirmó un plan gratuito.'
+        if error == 'TTS: authentication':
+            return 'No pude acceder a la voz. Revisa la credencial de ElevenLabs.'
+        if error != 'TTS: cancelled':
+            return 'No pude completar la respuesta de voz. Vuelve a llamar a Jarvis.'
     return ''
 
 
@@ -113,7 +122,7 @@ def run(manager, root, exit_after=None):
     bridge.notice.connect(lambda message: tray.showMessage('Jarvis', message))
     def notify_session_end(event):
         if event.kind == Kind.SESSION_ENDED:
-            message = session_notice(event.detail.get('reason', ''))
+            message = session_notice(event.detail.get('reason', ''), manager.voice.error)
             if message:
                 bridge.notice.emit(message)
     manager.bus.subscribe(notify_session_end)

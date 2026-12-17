@@ -65,6 +65,10 @@ def test_half_duplex_discards_queued_echo_and_cancels(monkeypatch,tmp_path,activ
         assert len([c for c in calls if c[0]=='turn'])==1
         assert len([c for c in calls if c[0]=='play'])==expected_plays
         assert any(e['kind']=='playback_ended' and e['cancelled'] for e in events)==bool(expected_plays or cancel_at_load)
+        if profile == 'next' and (expected_plays or cancel_at_load):
+            assert events[-1]['reason'] == 'cancelled'
+            assert sum(e['kind'] == 'cancelled' for e in events) == 1
+            assert not any(e.get('state') == 'WAITING_FOR_FOLLOWUP' for e in events)
         if expected_plays:
             latency=next(e for e in events if e['kind']=='voice_latency')
             assert latency['end_to_playback_seconds']>=latency['end_detection_seconds']>=0

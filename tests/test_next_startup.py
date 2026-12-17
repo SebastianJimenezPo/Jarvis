@@ -55,5 +55,8 @@ def test_session_notices_are_local_and_do_not_expose_errors():
     assert 'descarté' in session_notice('stt_turn_too_long')
     assert 'transcripción' in session_notice('stt_quota')
     assert 'privado' not in session_notice('stt_privado')
+    assert 'ElevenLabs' in session_notice('voice_error', 'TTS: quota')
+    assert 'privado' not in session_notice('voice_error', 'TTS: privado')
+    assert not session_notice('voice_error', 'TTS: cancelled')
     for reason in ('inactivity', 'stt_cancelled', 'farewell', 'pause', 'voice_error'):
         assert not session_notice(reason)
