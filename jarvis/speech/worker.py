@@ -69,7 +69,10 @@ def voice_worker(inbox,outbox,cancel,root,config):
                     emit('session_end',reason='tts_test')
                     continue
                 if stt is None:
-                    partial=lambda text: transcripts.publish(turn_id,text,False) if turn_id else None
+                    # A Next turn may still be discarded at its duration limit.
+                    def partial(text):
+                        if turn_id and config.dialogue_profile!='next':
+                            transcripts.publish(turn_id,text,False)
                     stt=(make_engine(root,config,partial,cancelled=cancel.is_set) if config.engine.startswith('groq-') else make_engine(root,config,partial))
                     stt.load()
                     vad=SpeechActivityDetector(root)
@@ -160,6 +163,14 @@ def voice_worker(inbox,outbox,cancel,root,config):
                         voice_end=last_voiced_clock if last_voiced_clock is not None else time.monotonic()-segmenter.silent_ms/1000
                         latencies={'end_detection_seconds':max(0,time.monotonic()-voice_end)}
                         emit('speech_ended',reason=reason,estimated_voice_end_monotonic=voice_end)
+                        if reason=='max_duration' and config.dialogue_profile=='next':
+                            # A cut-off command may be missing a correction or negation.
+                            # Remote STT uploads only on finish_turn. End the session
+                            # to disarm any previous review and discard the tail.
+                            stt.cancel_turn()
+                            emit('transcription_error',code='turn_too_long')
+                            emit('session_end',reason='stt_turn_too_long')
+                            break
                         state('FINALIZING_TRANSCRIPT')
                         t0=time.monotonic()
                         wake_audio_only=(acoustic_activation and turn==1 and

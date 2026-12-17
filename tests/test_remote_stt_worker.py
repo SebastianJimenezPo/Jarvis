@@ -14,7 +14,8 @@ def pcm(value, frames=12, silence=25):
     return (np.ones(512*frames)*value).astype('<i2').tobytes()+bytes(512*silence*2)
 
 
-def run_worker(monkeypatch,tmp_path,preroll,packets=(),error=None,acoustic=False):
+def run_worker(monkeypatch,tmp_path,preroll,packets=(),error=None,acoustic=False,*,
+               engine='groq-whisper-turbo',profile='next',dialogue=None):
     from jarvis.speech.worker import voice_worker
     from jarvis.speech import recognition
     from jarvis.audio import vad
@@ -22,18 +23,22 @@ def run_worker(monkeypatch,tmp_path,preroll,packets=(),error=None,acoustic=False
     inbox=queue.Queue();outbox=queue.Queue();cancel=threading.Event()
     activation_clock=time.monotonic()-10
     class STT:
-        remote=True
+        remote=engine.startswith('groq-')
         finishes=0
         cancels=0
         uploaded=[]
+        buffered=[]
         def load(self):pass
         def start_turn(self,*_):pass
-        def feed_audio(self,audio,*_):self.uploaded.append(audio.copy())
+        def feed_audio(self,audio,*_):
+            if not self.remote and not self.buffered:self.partial('texto parcial')
+            self.buffered.append(audio.copy())
         def finish_turn(self):
             self.finishes+=1
+            self.uploaded.extend(self.buffered);self.buffered.clear()
             if error:raise SpeechRecognitionError(error)
             return 'Abre Steam'
-        def cancel_turn(self):self.cancels+=1
+        def cancel_turn(self):self.cancels+=1;self.buffered.clear()
         def unload(self):pass
     class VAD:
         def __init__(self,*_):pass
@@ -49,11 +54,14 @@ def run_worker(monkeypatch,tmp_path,preroll,packets=(),error=None,acoustic=False
         def cancel(self):pass
         def end_session(self):self.endings+=1
         def close(self):pass
-    stt=STT();provider=Dialogue()
-    monkeypatch.setattr(recognition,'make_engine',lambda *args,**kwargs:stt)
+    stt=STT();provider=dialogue or Dialogue()
+    def make_engine(root,config,partial,**kwargs):
+        stt.partial=partial
+        return stt
+    monkeypatch.setattr(recognition,'make_engine',make_engine)
     monkeypatch.setattr(vad,'SpeechActivityDetector',VAD)
     monkeypatch.setattr(factory,'make_provider',lambda *_:provider)
-    config=replace(VoiceConfig(),dialogue_profile='next',engine='groq-whisper-turbo',
+    config=replace(VoiceConfig(),dialogue_profile=profile,engine=engine,
         tts_enabled=False,first_wait_seconds=1,followup_seconds=1,end_silence_ms=650,echo_guard_seconds=.1)
     inbox.put(('session','s',preroll,acoustic,None,activation_clock))
     for offset,audio in packets:
@@ -118,3 +126,53 @@ def test_remote_transcription_error_ends_session_without_interpretation(monkeypa
     assert stt.finishes==1 and provider.responses==0 and provider.endings==1
     assert any(e['kind']=='transcription_error' and e['code']==error for e in events)
     assert any(e['kind']=='session_end' and e['reason']=='stt_'+error for e in events)
+
+
+@pytest.mark.parametrize('engine', ['groq-whisper-turbo', 'moonshine-small'])
+def test_next_turn_at_cap_discards_audio_and_text_without_upload_or_interpretation(monkeypatch,tmp_path,engine):
+    # Even a complete continuation already queued behind the cut must be ignored.
+    packets=[(25,pcm(13000,frames=660,silence=0)),(27,pcm(12000))]
+    stt,provider,events=run_worker(monkeypatch,tmp_path,b'',packets=packets,engine=engine)
+    assert stt.cancels and not stt.buffered and not stt.uploaded and stt.finishes==0
+    assert provider.responses==0 and provider.endings==1
+    assert any(e['kind']=='speech_ended' and e['reason']=='max_duration' for e in events)
+    assert [e['code'] for e in events if e['kind']=='transcription_error']==['turn_too_long']
+    assert events[-1]['reason']=='stt_turn_too_long'
+    assert not any(e['kind'] in ('transcript','dialogue_timing','synthesis_started','turn_completed') for e in events)
+
+
+def test_next_cutoff_disarms_an_already_presented_review(monkeypatch,tmp_path):
+    from jarvis.dialogue.bridge import UserUtterance
+    from jarvis.dialogue.next_bridge import NextVoiceBridge
+    from jarvis.next.contracts import Decision,ProviderReply,ToolCall,Span
+    from jarvis.next.conversation import NextConversation
+    from jarvis.next.engine import NextEngine
+    from jarvis.next.providers import FakeProvider
+
+    def proposal(req,_):
+        call=ToolCall(tool='applications.open',target='steam',evidence=Span(start=0,end=len(req.text)))
+        return ProviderReply(decision_json=Decision(operation='create_plan',temporal='now',actions=(call,)).model_dump_json())
+
+    class Bridge(NextVoiceBridge):
+        def begin_session(self,session_id,snapshot=None):
+            super().begin_session(session_id,snapshot)
+            reply=self.respond(UserUtterance(session_id,'prior','Por favor inicia Steam','es',time.monotonic()))
+            self.mark_presented(reply)
+            self.armed=self._presented and self.diagnostic()['review_pending']
+        def end_session(self):
+            super().end_session()
+            self.disarmed=not self._presented and self.conversation._review is None
+            self.history=self.conversation._dialogue().recent_turns
+
+    engine=NextEngine(FakeProvider(proposal),review_enabled=True)
+    bridge=Bridge(VoiceConfig(),threading.Event(),conversation=NextConversation(engine))
+    _,_,events=run_worker(monkeypatch,tmp_path,b'',packets=[(25,pcm(13000,frames=660,silence=0))],dialogue=bridge)
+    assert events[-1]['reason']=='stt_turn_too_long'
+    assert bridge.armed and bridge.disarmed and not bridge.history
+
+
+def test_legacy_local_turn_keeps_partial_and_final_transcripts_at_cap(monkeypatch,tmp_path):
+    stt,provider,events=run_worker(monkeypatch,tmp_path,b'',packets=[(25,pcm(13000,frames=660,silence=0))],
+                                   engine='moonshine-small',profile='legacy')
+    assert stt.finishes==1 and provider.responses==1
+    assert [e['final'] for e in events if e['kind']=='transcript']==[False,True]
