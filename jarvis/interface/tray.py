@@ -1,15 +1,37 @@
 import os
 from PySide6.QtCore import QTimer, QObject, Signal
-from PySide6.QtGui import QAction, QColor, QIcon, QPainter, QPixmap
+from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 from .diagnostics import ResourceSampler, write_report
 from jarvis.system.windows_events import WindowsEvents
 from jarvis.core.events import Kind
 
 
+def voice_name(config):
+    if config.tts_backend == 'piper':
+        return 'Piper'
+    if config.elevenlabs_voice_id == 'JBFqnCBsd6RMkjVDRZzb':
+        return 'George (ElevenLabs)'
+    return 'ElevenLabs'
+
+
+def session_notice(reason):
+    # Only fixed messages reach Windows notifications, never transcripts or exceptions.
+    if reason == 'stt_turn_too_long':
+        return 'La orden superó el tiempo de captura. La descarté. Llama a Jarvis y repítela en partes.'
+    if reason == 'stt_quota':
+        return 'Se alcanzó el límite de transcripción. Inténtalo más tarde.'
+    if reason == 'stt_authentication':
+        return 'No pude acceder a la transcripción. Revisa la credencial de Groq.'
+    if reason.startswith('stt_') and reason != 'stt_cancelled':
+        return 'No pude transcribir la orden. Llama a Jarvis e inténtalo de nuevo.'
+    return ''
+
+
 class StateBridge(QObject):
     changed = Signal(str)
     voice_changed = Signal(str)
+    notice = Signal(str)
 
 
 def run(manager, root, exit_after=None):
@@ -27,6 +49,19 @@ def run(manager, root, exit_after=None):
     menu = QMenu()
     status = menu.addAction("STARTING")
     status.setEnabled(False)
+    voice = manager.voice.config
+    is_next = voice.dialogue_profile == 'next'
+    profile = 'Next' if is_next else 'Legacy'
+    if is_next and voice.next_remote:
+        profile += ' · Groq'
+    audio_status = menu.addAction('')
+    audio_status.setEnabled(False)
+    def refresh_profile():
+        current = manager.voice.config
+        output = voice_name(current) if current.tts_enabled else 'Voz desactivada'
+        audio_status.setText(f'{profile} · {current.engine} · {output}')
+    refresh_profile()
+    menu.aboutToShow.connect(refresh_profile)
     actions = {}
     for label, command in [("Pausar escucha", "pause"), ("Reanudar / reintentar", "resume"),
                            ("Probar activación manual", "wake")]:
@@ -40,16 +75,21 @@ def run(manager, root, exit_after=None):
     menu.addAction("Abrir diagnósticos", diagnostics)
     menu.addAction("Abrir ubicación de registros", lambda: os.startfile(root / "logs"))
     menu.addSeparator()
-    for label,command in [('Probar voz Piper','test_tts'),('Activar / desactivar respuestas habladas','toggle_tts'),
+    test_label = 'Probar voz ' + voice_name(voice)
+    if voice.tts_backend == 'elevenlabs':
+        test_label += ' · usa cuota'
+    for label,command in [(test_label,'test_tts'),('Activar / desactivar respuestas habladas','toggle_tts'),
                           ('Repetir reconocimiento (diagnóstico)','toggle_echo'),
                           ('Cancelar respuesta','cancel_response'),('Probar transcripción (habla al activar)','wake')]:
         action=menu.addAction(label)
         action.triggered.connect(lambda checked=False,c=command:manager.command(c))
-    engines=menu.addMenu('Motor de reconocimiento')
-    for engine in ('moonshine-small','moonshine-tiny','whisper-base','whisper-small'):
+    engines=menu.addMenu('Reconocimiento en esta sesión' if is_next else 'Motor de reconocimiento')
+    choices = ('moonshine-small','moonshine-tiny','whisper-base','whisper-small')
+    if voice.engine.startswith('groq-'):
+        choices = (voice.engine, *choices)
+    for engine in choices:
         action=engines.addAction(engine)
         action.triggered.connect(lambda checked=False,e=engine:manager.command('stt:'+e))
-    is_next=manager.voice.config.dialogue_profile=='next'
     models=menu.addMenu('Next · razonamiento (simulación)' if is_next else 'Modelo de comprensión (simulación)')
     for model in (('medium','low') if is_next else ('qwen3:1.7b','qwen3.5:2b')):
         action=models.addAction(model)
@@ -61,7 +101,7 @@ def run(manager, root, exit_after=None):
     events = WindowsEvents(app, manager.command, manager.config.device == "auto")
     def update(state):
         status.setText(state)
-        tray.setToolTip("Jarvis · " + state)
+        tray.setToolTip(f"Jarvis · {profile} · {state}")
         actions["pause"].setEnabled(state in ("DORMANT", "AWAKE", "DEGRADED"))
         actions["resume"].setEnabled(state in ("PAUSED", "DEGRADED"))
         actions["wake"].setEnabled(state == "DORMANT")
@@ -70,6 +110,13 @@ def run(manager, root, exit_after=None):
     bridge = StateBridge()
     bridge.changed.connect(update)
     bridge.voice_changed.connect(lambda value: status.setText('AWAKE · '+value))
+    bridge.notice.connect(lambda message: tray.showMessage('Jarvis', message))
+    def notify_session_end(event):
+        if event.kind == Kind.SESSION_ENDED:
+            message = session_notice(event.detail.get('reason', ''))
+            if message:
+                bridge.notice.emit(message)
+    manager.bus.subscribe(notify_session_end)
     manager.bus.subscribe(lambda event: bridge.changed.emit(event.detail["state"])
                           if event.kind == Kind.STATE_CHANGED else None)
     manager.bus.subscribe(lambda event: bridge.voice_changed.emit(event.detail['voice_state'])

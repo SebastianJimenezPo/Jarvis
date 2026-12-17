@@ -168,14 +168,25 @@ class LifecycleManager:
         if command.startswith('stt:') or command in ('toggle_tts','toggle_echo'):
             from dataclasses import replace
             from jarvis.speech.settings import save_voice
-            self.voice.close()
-            if self.machine.state == State.AWAKE:
-                self._voice_event({'kind':'session_end','reason':'configuration_changed'})
             changes=({'engine':command.split(':',1)[1]} if command.startswith('stt:') else
                      {'diagnostic_echo':not self.voice.config.diagnostic_echo} if command=='toggle_echo' else
                      {'tts_enabled':not self.voice.config.tts_enabled})
-            self.voice.config = replace(self.voice.config, **changes).validate()
-            if self.voice.config.dialogue_profile=='next':
+            try:
+                updated = replace(self.voice.config, **changes).validate()
+            except ValueError:
+                self.log.warning('voice_configuration_rejected')
+                return
+            if updated == self.voice.config:
+                return
+            self.voice.close()
+            if self.machine.state == State.AWAKE:
+                self._voice_event({'kind':'session_end','reason':'configuration_changed'})
+            self.voice.config = updated
+            if updated.dialogue_profile=='next':
+                # A temporary Next recognizer must never overwrite the legacy
+                # configuration or persist a launcher's remote audio permission.
+                if 'engine' in changes:
+                    return
                 from jarvis.speech.settings import load_voice
                 save_voice(self.root,replace(load_voice(self.root),**changes))
             else:save_voice(self.root,self.voice.config)
