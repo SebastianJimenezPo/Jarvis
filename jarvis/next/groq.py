@@ -11,6 +11,7 @@ from .contracts import ActionChange, Decision, Operation, ProviderReply, Record,
 from .providers import ProviderCapabilities, ProviderError
 from .project_context import PROJECT_CONTEXT
 from .rate_budget import RateBudget
+from jarvis.transport import read_chunk
 
 MODEL = 'openai/gpt-oss-20b'
 MODELS = (MODEL, 'openai/gpt-oss-120b')
@@ -240,7 +241,7 @@ class GroqProvider:
                         while len(error_body)<=8192:
                             control.checkpoint()
                             if getattr(conn,'sock',None):conn.sock.settimeout(max(.001,control.deadline-time.monotonic()))
-                            part=response.read1(min(4096,8193-len(error_body)))
+                            part=read_chunk(response, min(4096,8193-len(error_body)))
                             if not part:break
                             error_body.extend(part)
                         if len(error_body)<=8192:
@@ -266,7 +267,7 @@ class GroqProvider:
                 control.checkpoint()
                 if getattr(conn, 'sock', None):
                     conn.sock.settimeout(max(0.001, control.deadline-time.monotonic()))
-                chunk = response.read1(min(4096, 65537-len(body)))
+                chunk = read_chunk(response, min(4096, 65537-len(body)))
                 if not chunk:
                     break
                 body.extend(chunk)

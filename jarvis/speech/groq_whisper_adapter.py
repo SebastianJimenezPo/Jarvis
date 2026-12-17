@@ -11,6 +11,7 @@ import uuid
 import wave
 import numpy as np
 from .recognition import SpeechRecognitionError
+from jarvis.transport import read_chunk
 
 HOST='api.groq.com'
 PATH='/openai/v1/audio/transcriptions'
@@ -117,7 +118,7 @@ class GroqWhisperAdapter:
         while True:
             self._checkpoint(generation,deadline)
             if getattr(conn,'sock',None):conn.sock.settimeout(max(.001,deadline-time.monotonic()))
-            chunk=response.read1(min(4096,65537-len(data)))
+            chunk=read_chunk(response, min(4096,65537-len(data)))
             if not chunk:break
             data.extend(chunk)
             if len(data)>65536:raise SpeechRecognitionError('invalid_response')

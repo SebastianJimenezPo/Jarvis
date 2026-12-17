@@ -14,6 +14,7 @@ import threading
 import time
 import uuid
 import queue
+from jarvis.transport import read_chunk
 import numpy as np
 from .tts_credentials import read_key
 
@@ -124,7 +125,7 @@ class ElevenLabsAdapter:
             while True:
                 self._check(generation,deadline)
                 if getattr(c,'sock',None):c.sock.settimeout(max(.001,deadline-time.monotonic()))
-                part=r.read1(4096)
+                part=read_chunk(r, 4096)
                 if not part:break
                 total+=len(part)
                 if total>(MAX_PCM if method=='POST' else 262144):raise SynthesisError('invalid_response')
