@@ -94,8 +94,22 @@ def evidence_span(fragment, text):
     return Span(start=start, end=start+len(fragment))
 
 
+def _contains_credential(data, key):
+    """Check decoded JSON strings, including escaped text and nested arguments."""
+    if isinstance(data, str):
+        return key in data
+    if isinstance(data, dict):
+        return any(key in field or _contains_credential(value, key) for field, value in data.items())
+    if isinstance(data, list):
+        return any(_contains_credential(value, key) for value in data)
+    return False
+
+
 def decision_from_wire(content, request):
-    wire = WireDecision.model_validate_json(content)
+    return _map_decision(WireDecision.model_validate_json(content), request)
+
+
+def _map_decision(wire, request):
     # Model declarations are not evidence of user authorization. Reject internal
     # contradictions before mapping to the provider-neutral action contract.
     allowed = {
@@ -203,8 +217,8 @@ class GroqProvider:
         data['context']=request.context.model_dump(mode='json')
         if request.dialogue is not None:data['dialogue']=request.dialogue.model_dump(mode='json')
         data['text']=request.text
-        if self._key in json.dumps(data, ensure_ascii=False):
-            raise ProviderError('invalid_response')
+        if _contains_credential(data, self._key):
+            raise ProviderError('sensitive_data')
         encoded_data=json.dumps(data,ensure_ascii=False,separators=(',',':'))
         self._rate_budget.check(len(encoded_data.encode('utf-8')),self.completion_tokens)
         payload = {'model': self.model, 'messages': [{'role': 'system', 'content': PROMPT},
@@ -283,8 +297,12 @@ class GroqProvider:
             if choice.get('finish_reason') != 'stop' or choice['message'].get('tool_calls') or choice['message'].get('refusal'):
                 raise ProviderError('invalid_response')
             phase = 'decision_contract'
-            decision = decision_from_wire(choice['message']['content'], request)
-            wording=WireDecision.model_validate_json(choice['message']['content']).reply
+            content = json.loads(choice['message']['content'])
+            if _contains_credential(content, self._key):
+                raise ProviderError('sensitive_data')
+            wire = WireDecision.model_validate(content)
+            decision = _map_decision(wire, request)
+            wording = wire.reply
             if wording and decision.operation not in ('conversation','unsupported','clarify'):
                 raise ProviderError('invalid_response')
             phase = 'response_envelope'

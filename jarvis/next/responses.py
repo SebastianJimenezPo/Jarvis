@@ -1,5 +1,7 @@
 """Bounded local wording; never claims that simulated state is physical state."""
 def provider_failure_message(code,retry_after_seconds=None,quota_scope=None):
+    if code == 'sensitive_data':
+        return 'He bloqueado datos privados. No he aplicado la solicitud.'
     if code=='invalid_response':
         return 'Groq no devolvió una interpretación válida. No he aplicado esa petición.'
     if code=='quota':

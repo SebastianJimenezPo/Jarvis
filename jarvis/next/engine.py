@@ -87,6 +87,8 @@ class NextEngine:
             self.runner.record(exc.code)
             if exc.code in ('stale', 'cancelled', 'closed'):
                 return outcome('stale', '', exc.code)
+            if exc.code == 'sensitive_data':
+                return outcome('rejected', provider_failure_message(exc.code), exc.code)
             return outcome('throttled' if exc.code=='quota' else 'unavailable', provider_failure_message(exc.code,retry_after_seconds,quota_scope), exc.code, provider_error_stage=exc.stage)
         except PolicyError as exc:
             decision = None

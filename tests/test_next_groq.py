@@ -408,10 +408,53 @@ def test_expired_or_cancelled_control_never_sends():
 def test_known_credential_in_text_is_not_sent_to_model():
     conn = Connection([])
     p = provider(conn)
-    with pytest.raises(ProviderError):
+    with pytest.raises(ProviderError, match='sensitive_data'):
         p.interpret(request('Mi clave es '+SECRET), RequestControl(time.monotonic()+1))
     assert not conn.requests
     p.close()
+
+
+def test_rejected_secret_never_enters_truncated_history_or_suspends_provider():
+    from jarvis.next.conversation import NextConversation
+    conn = Connection([Response()])
+    conversation = NextConversation(NextEngine(provider(conn), review_enabled=True))
+    conversation.begin_session('s')
+    try:
+        for text in ('a' * 580 + SECRET, SECRET, 'Mi clave es ' + SECRET):
+            result = conversation.interpret(text)
+            assert result.error == 'sensitive_data' and result.disposition == 'rejected'
+            assert SECRET not in result.model_dump_json()
+            assert not result.results and not result.review and not conn.requests
+        result = conversation.interpret(TEXT)
+        assert result.review and result.error is None and len(conn.requests) == 1
+        message = conn.requests[0][2]['messages'][1]['content']
+        assert SECRET[:20] not in message and json.loads(message)['dialogue']['recent_turns'] == []
+    finally:
+        conversation.close()
+
+
+@pytest.mark.parametrize('field', ['reply', 'change'])
+def test_provider_cannot_echo_credential_to_speech_or_action_arguments(field):
+    if field == 'reply':
+        data = wire(request_mode='informational', operation='conversation', temporal='unspecified',
+                    actions=[], reply='Texto ' + SECRET)
+    else:
+        data = wire(operation='modify_plan', plan_id='p', actions=[],
+                    changes=[dict(action_id='a', target=SECRET, value=None, muted=None)])
+    # Check decoded content, not just a substring of the raw HTTP body.
+    content = json.dumps(data).replace(SECRET, r'\u0066' + SECRET[1:])
+    body = completion(choices=[dict(finish_reason='stop', message=dict(content=content))])
+    conn = Connection([Response(body)])
+    engine = NextEngine(provider(conn), review_enabled=True)
+    engine.begin_session('s')
+    try:
+        result = engine.interpret(TEXT, 's')
+        assert result.error == 'sensitive_data' and result.disposition == 'rejected'
+        assert result.assistant_reply is None and result.decision is None
+        assert not result.results and not result.review and SECRET not in result.model_dump_json()
+        assert 'datos privados' in result.message and len(conn.requests) == 1
+    finally:
+        engine.close()
 
 
 def test_offline_commands_do_not_call_configured_remote_and_json_is_not_permission():

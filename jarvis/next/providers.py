@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from typing import Callable, Literal, Protocol
 from .contracts import InterpretationRequest, ProviderReply, ProviderErrorStage
 
-ErrorCode = Literal['unavailable', 'connection', 'authentication', 'quota', 'model_unavailable',
+ErrorCode = Literal['unavailable', 'connection', 'authentication', 'quota', 'model_unavailable', 'sensitive_data',
                     'timeout', 'cancelled', 'stale', 'invalid_response', 'busy', 'suspended', 'closed']
 
 
@@ -143,7 +143,7 @@ class ProviderRunner:
 
     def record(self, error=None):
         with self._lock:
-            if error in ('stale', 'cancelled', 'busy', 'suspended', 'closed','quota'):
+            if error in ('stale', 'cancelled', 'busy', 'suspended', 'closed', 'quota', 'sensitive_data'):
                 return
             self._failures = self._failures + 1 if error else 0
             if self._failures >= 3:

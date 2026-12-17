@@ -52,14 +52,14 @@ class NextConversation:
         self._history=[];self._current_text=''
         self.engine.begin_session(session_id)
 
-    def _local(self,message,turn):
+    def _local(self,message,turn,*,remember=True):
         result=self.engine.local_reply(message,self.session_id,turn)
         self._last=result
-        self._remember(result)
+        if remember:self._remember(result)
         return result
 
     def _remember(self,result):
-        if self._current_text and result.disposition!='stale':
+        if self._current_text and not result.error and result.disposition!='stale':
             self._history.append(DialogueTurn(user=self._current_text[:600],assistant=result.message[:600],
                 truncated=len(self._current_text)>600 or len(result.message)>600))
             self._history=self._history[-4:]
