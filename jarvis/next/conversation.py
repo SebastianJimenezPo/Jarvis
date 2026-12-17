@@ -8,15 +8,18 @@ import re
 import unicodedata
 import uuid
 from .engine import NextEngine
-from .responses import response
+from .responses import affected_calls, response
 from .direct import direct_decision
 from .contracts import DialogueContext,DialogueTurn
 from .providers import OfflineProvider
 
 
+CONFIRMATIONS = ('si','confirmo','confirmo la simulacion','confirmo la revision')
+
+
 def normalized(text):
     return ' '.join(''.join(c for c in unicodedata.normalize('NFD',text.casefold())
-                           if not unicodedata.combining(c)).split()).rstrip('.!?¿¡ ')
+                           if not unicodedata.combining(c)).split()).lstrip('¡').rstrip('.!¡ ')
 
 
 @dataclass(frozen=True)
@@ -92,23 +95,31 @@ class NextConversation:
         if self.reference and (self.reference.session_id!=self.session_id or self.engine.manager.clock()>=self.reference.expires): self.reference=None
         if key in ('cancela','cancelar','olvida todo lo anterior'):
             return self.cancel(turn)
-        if key in ('si','confirmo','confirmo la simulacion','confirmo la revision'):
+        if key in CONFIRMATIONS:
             if self._review:
                 review,self._review=self._review,None
                 result=self.engine.confirm(review,self.session_id,turn)
                 return self._finish(result,epoch)
             return self._local('No hay una propuesta vigente que pueda confirmar.',turn)
+        if key.strip('¿?.!«»“”‘’"\' ') in CONFIRMATIONS:
+            self._review=None
+            return self._local('No he confirmado nada. Una pregunta o una cita no confirma una propuesta.',turn)
         if key == 'no' and self._review:
             self._review=None
             return self._local('Descarté el borrador; conservé el plan anterior.',turn)
+        if key == 'no' and question:
+            self.pending=None
+            return self._local('Descarté la pregunta pendiente.',turn)
         self._review=None  # Every ordinary new turn supersedes a confirmation.
-        if key.lstrip('¿¡') in ('que hora es','dime la hora','hora actual'):
+        greeting=key.strip('¿?')
+        if greeting in ('que hora es','dime la hora','hora actual'):
             self.pending=None
             return self._local('Son las '+self._local_time().strftime('%H:%M')+'.',turn)
         courtesies={'hola':'Hola. Estoy disponible en simulación.','gracias':'Con gusto.','adios':'Hasta luego.',
                     'hasta luego':'Hasta luego.','me escuchas':'Sí, te escucho.','me escuchas bien':'Sí, te escucho.'}
-        if key in courtesies: return self._local(courtesies[key],turn)
-        if key in ('abre una aplicacion','abre alguna aplicacion','quiero abrir una aplicacion'):
+        if greeting in courtesies: return self._local(courtesies[greeting],turn)
+        if (key in ('abre una aplicacion','abre alguna aplicacion','quiero abrir una aplicacion')
+                or key in ('abre ese','abre esa') and not self.reference):
             return self._question('applications.open','target',('spotify','steam','chrome','discord'),turn)
         if key in ('ajusta el volumen','cambia el volumen'):
             return self._question('system_audio.set_volume','value',(),turn)
@@ -133,7 +144,7 @@ class NextConversation:
             else: self.pending=None
         elif key in ('spotify','steam','chrome','discord','ese','esa','el segundo'):
             return self._local('No hay una pregunta vigente para interpretar esa respuesta. Dime qué quieres hacer.',turn)
-        if key.startswith('abre ese') and key in ('abre ese','abre esa') and self.reference:
+        if key in ('abre ese','abre esa') and self.reference:
             effective='Abre '+self.reference.target
         if key in ('autoriza la simulacion','simula el plan') and self.engine.manager.snapshot().status!='withheld':
             return self._local('No hay un plan retenido para autorizar.',turn)
@@ -141,15 +152,22 @@ class NextConversation:
         return self._finish(result,epoch)
 
     def _finish(self,result,epoch):
-        if epoch!=self._epoch: return result.model_copy(update={'message':''})
+        if epoch!=self._epoch or result.disposition=='stale': return result.model_copy(update={'message':''})
         if result.review:
             self._review=result.review.review_id
             self._review_deadline=self.engine.manager.clock()+result.review.expires_in_seconds
         decision=result.decision
-        if decision and not result.error:
-            targets=[c.target for c in decision.actions if c.tool=='applications.open']
-            targets += [c.target for c in decision.changes if c.target]
-            if len(set(targets))==1: self.reference=Reference(targets[0],self.session_id,self.engine.manager.clock()+120)
+        if decision and not result.error and result.disposition in ('held','simulated','cancelled'):
+            # Only committed changes can supply a referent. A draft may be rejected,
+            # superseded or never even played to the user.
+            targets={c.target for c in affected_calls(decision,result.plan) if c.tool=='applications.open'}
+            if len(targets)==1:
+                self.reference=Reference(next(iter(targets)),self.session_id,self.engine.manager.clock()+120)
+            elif targets or decision.operation in ('cancel_all','replace_plan'):
+                self.reference=None
+            elif self.reference and decision.operation in ('cancel_subset','remove_actions'):
+                if not any(i.call.target==self.reference.target for i in result.plan.items):
+                    self.reference=None
         result=result.model_copy(update={'message':response(result)})
         self._last=result
         self._remember(result)

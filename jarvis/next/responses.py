@@ -23,18 +23,52 @@ def provider_failure_message(code,retry_after_seconds=None,quota_scope=None):
 def describe(call):
     if call.tool == 'applications.open': return 'abrir '+call.target.title()
     if call.tool == 'system_audio.set_volume': return f"ajustar el volumen al {call.parameters.get('value')}%"
-    if call.tool == 'system_audio.set_mute': return 'silenciar el audio'
+    if call.tool == 'system_audio.set_mute':
+        return 'silenciar el audio' if call.parameters['muted'] else 'quitar el silencio del audio'
     if call.tool == 'media.pause': return 'pausar la música'
-    return 'consultar el volumen (estado real no verificado)'
+    return 'consultar el volumen'
+
+
+def affected_calls(decision, plan):
+    """Calls touched by this turn, excluding unchanged parts of the resulting plan."""
+    if decision.operation == 'authorize_plan':
+        return tuple(item.call for item in plan.items)
+    changed={change.action_id for change in decision.changes}
+    return tuple(item.call for item in plan.items if item.action_id in changed) + decision.actions
+
+
+def _review_message(outcome):
+    decision, review = outcome.decision, outcome.review
+    op, proposed = decision.operation, review.proposed_plan
+    before = {item.action_id: item.call for item in outcome.plan.items}
+    if op in ('remove_actions','cancel_subset','cancel_all','hold'):
+        targets = decision.action_ids if op in ('remove_actions','cancel_subset') else before
+        names = ', '.join(describe(before[key]) for key in targets)
+        effect = 'retener sin simular' if op == 'hold' else 'descartar del plan'
+        return f'Propongo {effect} «{names or "el plan pendiente"}». ¿Confirmas?'
+    if op == 'query_state':
+        actions = ', '.join(describe(call) for call in decision.actions)
+        return f'Propongo {actions} en simulación. No puedo verificar el valor real. ¿Confirmas?'
+    if op == 'authorize_plan':
+        actions = ', '.join(describe(item.call) for item in proposed.items)
+    else:
+        after = {item.action_id: item.call for item in proposed.items}
+        changes = [f'cambiar «{describe(before[c.action_id])}» por «{describe(after[c.action_id])}»'
+                   for c in decision.changes]
+        for call in decision.actions:
+            name = describe(call)
+            changes.append(f'añadir «{name}»' if op in ('append_plan','modify_plan') else name)
+        actions = ', '.join(changes)
+        if op == 'replace_plan':
+            actions = f'sustituir todo el plan por «{actions}»'
+    if review.purpose == 'edit' or decision.retained:
+        return f'Propongo {actions}. El plan quedará retenido, sin simular acciones. ¿Confirmas esta revisión?'
+    return f'Propongo {actions}. ¿Confirmas esta simulación?'
 
 
 def response(outcome):
     if outcome.review:
-        items=outcome.review.proposed_plan.items
-        actions='; '.join(describe(item.call) for item in items) or 'descartar las propuestas indicadas'
-        if outcome.review.purpose == 'edit':
-            return f'Propongo corregir el borrador: {actions}. Seguirá retenido, sin simular acciones. ¿Confirmas esta revisión?'
-        return f'Propongo simular: {actions}. ¿Confirmas esta simulación?'
+        return _review_message(outcome)
     if outcome.error:
         if outcome.error == 'policy_rejected': return 'No pude validar la intención de esa propuesta. No he ejecutado acciones.'
         if outcome.disposition == 'stale': return ''
@@ -50,8 +84,14 @@ def response(outcome):
     if op == 'conversation': return 'Entendido. No lo tomo como una orden para actuar.'
     if op == 'unsupported': return 'Esa función todavía no está disponible en este perfil.'
     if op == 'preference': return 'No guardaré esa preferencia de forma permanente en esta versión.'
+    if op in ('cancel_subset','remove_actions') and outcome.plan.items and outcome.disposition in ('held','simulated'):
+        remaining = 'retenido' if outcome.plan.status == 'withheld' else 'sin cambios'
+        return f'Retiré lo indicado del plan. El resto sigue {remaining}.'
     if outcome.plan.status == 'withheld' and outcome.disposition == 'held':
-        return 'La propuesta queda retenida: '+('; '.join(describe(i.call) for i in outcome.plan.items) or 'sin acciones')+'. Corregirla no autoriza su simulación.'
+        actions = ', '.join(describe(i.call) for i in outcome.plan.items)
+        return f'El plan queda retenido sin simular acciones. {actions or "No hay acciones pendientes"}.'
     if outcome.disposition == 'cancelled': return 'Descarté las propuestas pendientes de esta sesión. No he revertido acciones físicas.'
-    if outcome.results and op != 'query_state': return 'En simulación: '+'; '.join(describe(i.call) for i in outcome.plan.items)+'.'
+    if outcome.results and op != 'query_state':
+        actions = ', '.join(describe(call) for call in affected_calls(outcome.decision, outcome.plan))
+        return f'Simulé «{actions}».'
     return outcome.message

@@ -1,6 +1,6 @@
 """Next voice boundary. Only text leaves the worker, after explicit remote opt-in."""
 from .bridge import DialogueReply
-from jarvis.next.conversation import NextConversation,normalized
+from jarvis.next.conversation import CONFIRMATIONS,NextConversation,normalized
 from jarvis.next.engine import NextEngine
 
 
@@ -37,11 +37,11 @@ class NextVoiceBridge:
     def respond(self,utterance,diagnostic_echo=False):
         if utterance.session_id!=self.conversation.session_id or self.cancel_event.is_set():
             return DialogueReply('')
-        if (normalized(utterance.text) in ('si','confirmo','confirmo la simulacion','confirmo la revision')
+        if (normalized(utterance.text) in CONFIRMATIONS
             and self._outcome is not None and self._outcome.review and not self._presented):
             result=self.conversation.reject_draft(utterance.turn_id,'No he presentado una propuesta vigente para confirmar. Pídemela otra vez.')
         else:
-            result=(self.conversation._local('Escuché: '+utterance.text,utterance.turn_id) if diagnostic_echo
+            result=(self.conversation._local('Escuché: '+utterance.text,utterance.turn_id,remember=False) if diagnostic_echo
                     else self.conversation.interpret(utterance.text,utterance.turn_id))
         self._presented=False
         self._outcome=result

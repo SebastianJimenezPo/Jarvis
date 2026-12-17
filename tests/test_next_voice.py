@@ -72,6 +72,19 @@ def test_next_profile_does_not_replace_personal_voice_configuration(tmp_path):
     assert (tmp_path/'voice.json').read_bytes()==raw
 
 
+def test_diagnostic_echo_never_enters_dialogue_history():
+    from jarvis.dialogue.next_bridge import NextVoiceBridge
+    p=NextVoiceBridge(VoiceConfig(),threading.Event())
+    p.begin_session('s')
+    try:
+        p.respond(utterance('Abre Steam'))
+        prior=p.conversation._dialogue()
+        echo=p.respond(utterance('Texto de diagnóstico','2'),diagnostic_echo=True)
+        assert 'Texto de diagnóstico' in echo.text
+        assert p.conversation._dialogue()==prior
+    finally:p.close()
+
+
 def test_expired_review_is_not_publishable_after_cold_tts_preparation():
     from jarvis.next.engine import NextEngine
     from jarvis.next.conversation import NextConversation
@@ -110,6 +123,7 @@ def test_voice_yes_requires_a_proposal_that_was_presented_locally(presented):
         if presented:p.mark_presented(reply)
         p.respond(utterance('sí','2'))
         assert bool(c.engine.manager.snapshot().items)==presented
+        assert bool(c.reference)==presented
         assert not p.diagnostic()['executed']
     finally:p.close()
 
