@@ -13,9 +13,9 @@ from .responses import provider_failure_message
 class NextEngine:
     def __init__(self, provider=None, registry=None, timeout=4.0, ttl=120.0, clock=time.monotonic, review_enabled=False, cancelled=None):
         self.registry = registry or default_registry()
-        self.manager = ActionManager(self.registry, ttl, clock, review_enabled)
-        self.runner = ProviderRunner(provider if provider is not None else OfflineProvider(), timeout)
         self.cancelled = cancelled or (lambda: False)
+        self.manager = ActionManager(self.registry, ttl, clock, review_enabled, self.cancelled)
+        self.runner = ProviderRunner(provider if provider is not None else OfflineProvider(), timeout)
 
     def begin_session(self, session_id):
         self.manager.begin_session(session_id)
@@ -51,7 +51,7 @@ class NextEngine:
                 route = 'offline' if isinstance(self.runner.provider, OfflineProvider) else 'provider'
                 request = InterpretationRequest(request_id=request_id, session_id=session_id,
                     turn_id=turn_id, text=text, context=context, capabilities=self.registry.capabilities(),dialogue=dialogue)
-                reply = self.runner.call(request, lambda: not self.cancelled() and self.manager.current(ticket))
+                reply = self.runner.call(request, lambda: self.manager.current(ticket))
                 interpretation_seconds = time.perf_counter()-start
                 validation_start = time.perf_counter()
                 try:

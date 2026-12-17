@@ -78,10 +78,11 @@ class ActionPolicy:
 
 
 class ActionManager:
-    def __init__(self, registry, ttl=120.0, clock=time.monotonic, review_enabled=False):
+    def __init__(self, registry, ttl=120.0, clock=time.monotonic, review_enabled=False, cancelled=None):
         if not math.isfinite(ttl) or not 1 <= ttl <= 600:
             raise ValueError('Invalid context TTL')
         self.registry, self.clock, self.ttl = registry, clock, ttl
+        self._cancelled = cancelled or (lambda: False)
         self.policy = ActionPolicy(registry)
         self._lock = threading.RLock()
         self._context = ContextView()
@@ -126,15 +127,29 @@ class ActionManager:
             self._pending = None  # Any new ordinary turn supersedes the review.
             return Ticket(session_id, turn_id, self._serial, self._epoch, self._context.revision, text)
 
-    def current(self, ticket):
+    def current(self, ticket, *, discarding=False):
         with self._lock:
-            return (not self._closed and ticket.session_id == self._session
+            return (not self._closed and (discarding or not self._cancelled()) and ticket.session_id == self._session
                 and ticket.epoch == self._epoch and ticket.serial == self._serial
                 and ticket.revision == self._context.revision and self.clock() < self._expires)
 
+    def _simulate(self, ticket, calls, *, expires=math.inf):
+        results = []
+        for call in calls:
+            if not self.current(ticket) or self.clock() >= expires:
+                raise StaleDecision()
+            results.append(self.registry.simulate(call))
+        if not self.current(ticket) or self.clock() >= expires:
+            raise StaleDecision()
+        return tuple(results)
+
     def apply(self, ticket, decision):
         with self._lock:
-            if not self.current(ticket):
+            # The voice worker discards its plan while the stop signal is still set.
+            # Only a locally reconstructed cancellation may do so.
+            discard = (decision.operation == 'cancel_all'
+                       and direct_decision(ticket.text, self._context) == decision)
+            if not self.current(ticket, discarding=discard):
                 raise StaleDecision()
             # All candidate validation precedes state changes and simulated results.
             try:
@@ -143,7 +158,7 @@ class ActionManager:
                 raise
             except ValueError:
                 raise PolicyError() from None
-            if not self.current(ticket):
+            if not self.current(ticket, discarding=discard):
                 raise StaleDecision()
             if authorization != 'direct':
                 if self.review_enabled:
@@ -158,8 +173,8 @@ class ActionManager:
             if decision.retained or decision.operation == 'modify_plan':
                 projected, touched = self._project(decision)
                 retained = decision.retained or base.status == 'withheld'
+                results = self._simulate(ticket, () if retained else touched)
                 self._context = projected.model_copy(update={'status':'withheld' if retained else 'simulated'})
-                results = () if retained else tuple(self.registry.simulate(call) for call in touched)
                 self._expires = self.clock()+self.ttl
                 return ('held' if retained else 'simulated'), results, ('La propuesta sigue retenida; no he simulado sus acciones.' if retained else 'En simulación, corregí la propuesta.'), self._context.model_copy(deep=True)
             if decision.operation == 'cancel_all':
@@ -171,9 +186,9 @@ class ActionManager:
             elif decision.operation == 'negated':
                 return 'held', (), 'No he cancelado el plan.', base.model_copy(deep=True)
             elif decision.operation == 'query_state':
-                return 'simulated', tuple(self.registry.simulate(call) for call in decision.actions), 'No puedo confirmar el volumen real: la herramienta solo está simulada.', base.model_copy(deep=True)
+                return 'simulated', self._simulate(ticket, decision.actions), 'No puedo confirmar el volumen real: la herramienta solo está simulada.', base.model_copy(deep=True)
             else:
-                results = tuple(self.registry.simulate(call) for call in decision.actions)
+                results = self._simulate(ticket, decision.actions)
                 self._context = ContextView(plan_id=uuid.uuid4().hex, revision=base.revision+1, status='simulated',
                     items=tuple(PlanItem(action_id=uuid.uuid4().hex, call=call.model_copy(deep=True)) for call in decision.actions))
                 call = decision.actions[0]
@@ -203,7 +218,7 @@ class ActionManager:
         proposed, touched = self._project(decision)
         now = self.clock()
         expires = min(self._expires, now+30)
-        if expires <= now:
+        if expires <= now or not self.current(ticket):
             raise StaleDecision()
         view = PlanReview(review_id=uuid.uuid4().hex, operation=decision.operation,
             source_text=ticket.text, base_revision=self._context.revision, proposed_plan=proposed, expires_in_seconds=expires-now,
@@ -279,6 +294,8 @@ class ActionManager:
             previous_serial = self._serial
             self._serial += 1
             ticket = Ticket(session_id, turn_id, self._serial, self._epoch, self._context.revision, '')
+            if not self.current(ticket):
+                raise StaleDecision()
             if (pending is None or pending.view.review_id != review_id or self.clock() >= pending.expires
                 or pending.ticket.serial != previous_serial or pending.ticket.epoch != self._epoch
                 or pending.ticket.revision != self._context.revision):
@@ -286,9 +303,8 @@ class ActionManager:
             # Parameters and current capabilities are checked again before commit.
             for call in pending.touched:
                 self.registry.validate(call)
-            results = tuple(self.registry.simulate(call) for call in pending.touched) if not pending.retained or pending.decision.operation in ('authorize_plan','query_state') else ()
-            if not self.current(ticket):
-                raise StaleDecision()
+            simulate = not pending.retained or pending.decision.operation in ('authorize_plan','query_state')
+            results = self._simulate(ticket, pending.touched if simulate else (), expires=pending.expires)
             decision = pending.decision
             projected = pending.view.proposed_plan.model_copy(deep=True)
             op = decision.operation
@@ -311,7 +327,7 @@ class ActionManager:
     def can_publish(self, outcome):
         """The future speech bridge must check this immediately before TTS."""
         with self._lock:
-            return (not self._closed and outcome.session_id == self._session
+            return (not self._closed and not self._cancelled() and outcome.session_id == self._session
                 and outcome.generation == self._serial and outcome.plan.revision == self._context.revision
                 and self.clock() < self._expires and outcome.disposition != 'stale')
 

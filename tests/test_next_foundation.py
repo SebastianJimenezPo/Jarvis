@@ -346,6 +346,84 @@ def test_context_expiration_and_validation_interruption_prevent_commit():
         e.close()
 
 
+def test_active_voice_stop_blocks_direct_and_provider_turns_but_allows_local_discard():
+    stop = threading.Event()
+    fake = FakeProvider(lambda *_: pytest.fail('Cancelled request reached provider'))
+    e = engine(fake, cancelled=stop.is_set)
+    try:
+        initial = e.interpret('Abre Steam')
+        stop.set()
+        assert not e.manager.can_publish(initial)
+        for text in ('Abre Spotify', 'Necesito una aplicación para jugar'):
+            result = e.interpret(text)
+            assert result.disposition == 'stale' and not result.results and not result.message
+            assert e.manager.snapshot() == initial.plan and fake.calls == 0
+        assert e.cancel().disposition == 'cancelled'
+        assert not e.manager.snapshot().items
+    finally:
+        e.close()
+
+
+@pytest.mark.parametrize('interruption', ['stop', 'expire'])
+def test_interruption_during_confirmation_validation_prevents_simulation(monkeypatch, interruption):
+    now, stop = [100.0], threading.Event()
+    def proposal(request, _):
+        return reply('create_plan', request, (steam_call(request.text),), temporal='now')
+    e = engine(FakeProvider(proposal), review_enabled=True, cancelled=stop.is_set, clock=lambda: now[0])
+    try:
+        plan = e.interpret('Abre Spotify').plan
+        draft = e.interpret('Inicia Steam por favor').review
+        original = e.registry.validate
+        def interrupt(call):
+            original(call)
+            if interruption == 'stop':
+                stop.set()
+            else:
+                now[0] += 31  # Review expires before the operational context.
+        monkeypatch.setattr(e.registry, 'validate', interrupt)
+        monkeypatch.setattr(e.registry, 'simulate', lambda *_: pytest.fail('Stale call simulated'))
+        result = e.confirm(draft.review_id)
+        assert result.disposition == 'stale' and not result.message and not result.results
+        assert e.manager.snapshot() == plan
+        stop.clear()
+        assert e.confirm(draft.review_id).error == 'review_invalid'
+    finally:
+        e.close()
+
+
+def test_stop_during_direct_simulation_cannot_commit_or_publish(monkeypatch):
+    stop = threading.Event()
+    e = engine(cancelled=stop.is_set)
+    try:
+        before = e.manager.snapshot()
+        original = e.registry.simulate
+        def interrupt(call):
+            result = original(call)
+            stop.set()
+            return result
+        monkeypatch.setattr(e.registry, 'simulate', interrupt)
+        result = e.interpret('Abre Spotify')
+        assert not result.results and result.disposition == 'stale'
+        assert e.manager.snapshot() == before and not e.manager.can_publish(result)
+    finally:
+        e.close()
+
+
+def test_request_control_detects_stop_before_transport_even_between_runner_polls():
+    stop, sent = threading.Event(), []
+    def prepare(request, control):
+        stop.set()
+        control.checkpoint()
+        sent.append(True)
+        return reply('conversation', request)
+    e = engine(FakeProvider(prepare), cancelled=stop.is_set)
+    try:
+        assert e.interpret('Dime qué puedo hacer').disposition == 'stale'
+        assert not sent
+    finally:
+        e.close()
+
+
 def test_text_entry_runs_without_legacy_models_audio_or_network():
     code = '''
 import importlib.abc, json, socket, sys

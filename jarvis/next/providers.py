@@ -34,10 +34,13 @@ class ProviderCapabilities:
 class RequestControl:
     deadline: float
     cancelled: threading.Event = field(default_factory=threading.Event)
+    current: Callable[[], bool] | None = field(default=None, repr=False)
 
     def checkpoint(self):
         if self.cancelled.is_set():
             raise ProviderError('cancelled')
+        if self.current is not None and not self.current():
+            raise ProviderError('stale')
         if time.monotonic() >= self.deadline:
             raise ProviderError('timeout')
 
@@ -91,6 +94,8 @@ class ProviderRunner:
         self._suspended_until = 0.0
 
     def call(self, request, current):
+        if not current():
+            raise ProviderError('stale')
         with self._lock:
             if self._closed:
                 raise ProviderError('closed')
@@ -98,13 +103,14 @@ class ProviderRunner:
                 raise ProviderError('suspended')
             if not self._slot.acquire(blocking=False):
                 raise ProviderError('busy')
-            control = RequestControl(time.monotonic() + self.timeout)
+            control = RequestControl(time.monotonic() + self.timeout, current=current)
             self._control = control
         done = threading.Event()
         result = []
 
         def work():
             try:
+                control.checkpoint()
                 result.append(self.provider.interpret(request, control))
             except ProviderError as exc:
                 result.append(ProviderError(exc.code, exc.stage,retry_after_seconds=exc.retry_after_seconds,
@@ -120,14 +126,10 @@ class ProviderRunner:
         threading.Thread(target=work, name='jarvis-next-provider', daemon=True).start()
         try:
             while True:
-                if not current():
-                    raise ProviderError('stale')
                 control.checkpoint()
                 if done.wait(min(0.02, max(0, control.deadline-time.monotonic()))):
                     break
             control.checkpoint()
-            if not current():
-                raise ProviderError('stale')
             if isinstance(result[0], ProviderError):
                 raise result[0]
             return ProviderReply.model_validate(result[0])
