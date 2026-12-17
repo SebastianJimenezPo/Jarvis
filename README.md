@@ -2,7 +2,9 @@
 
 Repositorio público: [SebastianJimenezPo/Jarvis](https://github.com/SebastianJimenezPo/Jarvis). Rama de desarrollo: `phase-3-2-jarvis-next`. Cada cambio terminado se comprueba, confirma y publica; la base `phase-3-intelligence` se conserva.
 
-**Dirección vigente — 30 de noviembre de 2026:** [arquitectura híbrida](docs/hybrid_voice_architecture.md), [entrega del Bloque A y base B](docs/hybrid_voice_delivery_2026_11_30.md). STT Groq Whisper seleccionable con permiso específico de audio; inteligencia Groq 120B Medium y residente conservados. [Base del Bloque C](docs/elevenlabs_voice_setup.md): ElevenLabs Flash v2.5 optativo, muestras y caché de frases fijas. La cuenta y la voz nueva siguen pendientes de validación real; Piper permanece como opción transitoria. Las herramientas siguen simuladas. No se habilitaron pagos.
+**Estado al 17 de diciembre de 2026.** El perfil de uso seleccionado es Jarvis Next con activación local, Whisper Turbo para transcripción, Groq 120B Medium bajo demanda y George de ElevenLabs para las respuestas. El inicio automático de este equipo ya usa ese perfil. La instalación general conserva la opción local por defecto. [Auditoría, mediciones y límites](docs/auditoria_next_2026_12_17.md). Las herramientas siguen simuladas y la Fase 3.2 continúa abierta.
+
+La [dirección del proyecto](docs/jarvis_next_direction_2026_11_30.md) y la [arquitectura híbrida](docs/hybrid_voice_architecture.md) explican el diseño. Consulta la [base del reconocimiento](docs/hybrid_voice_delivery_2026_11_30.md) y la [guía de voz](docs/elevenlabs_voice_setup.md) para ver los permisos independientes de transcripción, interpretación y síntesis. Hay caché local de frases fijas. No se habilitaron pagos.
 
 Para la prueba humana de STT remoto, consulta la [guía breve](docs/groq_stt_first_test.md). La comparación sintética inicial no justifica cambiar el motor habitual (Moonshine 0/8, Turbo 1/8 transcripciones exactas). Se conservaron los fallos y no se subió audio personal.
 
@@ -22,7 +24,7 @@ Para la prueba humana de STT remoto, consulta la [guía breve](docs/groq_stt_fir
 
 Cada argumento es un turno de una sesión temporal. Todo sigue en simulación. Las peticiones complejas pueden usar Groq de forma optativa, con revisión de borradores simulados; su autorización automática sigue pendiente. Ver [etapa 2, pruebas y uso](docs/phase_3_2_stage_2.md), [etapa 3, evaluación y correcciones](docs/phase_3_2_stage_3.md), [etapa 4, alcance de la intención](docs/phase_3_2_stage_4.md), [etapa 5, coherencia de petición](docs/phase_3_2_stage_5.md) y [etapa 6, comparación de razonamiento](docs/phase_3_2_stage_6.md). No se inventan ejecuciones. **La Fase 3.2 no está terminada.**
 
-El perfil de voz Next ya está integrado y se abre con `.\scripts\start_next.ps1`. Reutiliza tu captura, Rustpotter, VAD, STT y Piper; Groq 120B Medium trabaja bajo demanda, con preguntas pendientes y confirmaciones naturales locales. Todo sigue en simulación. **La voz aún no está aceptada: la primera prueba sintética acertó 1/9 turnos por discrepancias de transcripción.** Consulta la [guía física breve](docs/next_voice_quick_test.md) y el [informe completo de consolidación y voz](docs/phase_3_2_voice_experimental.md). El perfil legacy permanece disponible; no se ejecuta como segundo intérprete en Next. La referencia `5337b86` permanece intacta en `phase-3-1-hardening` y `phase-3-1-restore`.
+El lanzador experimental `.\scripts\start_next.ps1` conserva Piper para comparaciones. La primera prueba sintética acertó 1/9 turnos en el perfil inicial. La [guía física original](docs/next_voice_quick_test.md) y el [informe de consolidación](docs/phase_3_2_voice_experimental.md) documentan esa referencia histórica. Legacy permanece disponible por separado. La referencia `5337b86` sigue intacta en `phase-3-1-hardening` y `phase-3-1-restore`.
 
 **Versión 0.3.1 — estabilización para revisión, fase pendiente de aceptación.** Validador con evidencia del turno completo, contexto atómico, planes acotados, aclaraciones y recuperación STT conservadora. **Todas las acciones siguen siendo simuladas.** El [informe de Fase 3.1](docs/phase_3_1.md) contiene resultados, limitaciones y pruebas físicas pendientes; la evaluación distingue datos reservados de regresión y conserva los fallos.
 
@@ -38,7 +40,22 @@ La implementación es ejecutable, el auxiliar Rust está compilado y la referenc
 
 ## Empezar en este equipo
 
-Desde la carpeta del proyecto, con Jarvis cerrado:
+La bandeja de Windows muestra el perfil, el motor de reconocimiento y la voz. Solo debe abrirse una instancia. Si necesitas iniciar Next con George manualmente, cierra la instancia previa y ejecuta desde la carpeta del proyecto con las cuentas Free configuradas. Este lanzador autoriza enviar las órdenes de audio después de la activación a Groq, texto y contexto limitado a Groq y la respuesta a ElevenLabs.
+
+```powershell
+Start-Process -FilePath '.\.venv\Scripts\pythonw.exe' -ArgumentList '"scripts\start_next_george.pyw"' -WorkingDirectory (Get-Location).Path -WindowStyle Hidden
+```
+
+Para instalar el inicio automático en otro equipo que ya tenga las credenciales configuradas, valida la selección y registra la tarea solo si autorizas el uso remoto en cada inicio de sesión. El instalador sin opciones selecciona Legacy.
+
+```powershell
+.\scripts\install_startup.ps1 -Profile NextGeorge -AllowRemote -AllowAudioUpload -AllowRemoteTts -FreeTier -ValidateOnly
+.\scripts\install_startup.ps1 -Profile NextGeorge -AllowRemote -AllowAudioUpload -AllowRemoteTts -FreeTier
+```
+
+### Perfil anterior y calibración opcional
+
+Estos procedimientos son para la instalación inicial o una recalibración deliberada. El arranque habitual conserva la referencia existente.
 
 ```powershell
 .\.venv\Scripts\python.exe -m jarvis --list-devices
@@ -54,7 +71,7 @@ Start-Process -FilePath '.\.venv\Scripts\pythonw.exe' -ArgumentList '"scripts\ru
 
 En la bandeja: estado, pausar, reanudar/reintentar, activación manual, diagnósticos, registros y salir. La activación manual solo funciona cuando los recursos están preparados en `DORMANT`. Pausar cierra el micrófono y el auxiliar.
 
-En este equipo el inicio automático **ya está registrado** y el usuario comprobó que funciona después de reiniciar en Fase 1. Repetir reinicio y suspensión con la versión 0.3.1 forma parte de la aceptación física pendiente. Para instalarlo en otra ubicación o equipo:
+Para volver al perfil Legacy en el siguiente inicio de sesión, o quitar el arranque automático:
 
 ```powershell
 .\scripts\install_startup.ps1 -ValidateOnly
