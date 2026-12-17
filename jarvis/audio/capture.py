@@ -1,3 +1,4 @@
+import math
 import time
 import sounddevice as sd
 from .buffers import AudioQueue
@@ -34,6 +35,7 @@ class Capture:
         self.rate = int(self.device["rate"])
         self.blocks = AudioQueue(capacity)
         self.last_audio = time.monotonic()
+        self.track_input_time = False
         self.overflows = 0
         self.stream = None
 
@@ -41,7 +43,16 @@ class Capture:
         if status:
             self.overflows += 1
         self.last_audio = time.monotonic()
-        self.blocks.put((self.last_audio, data.copy()))
+        block = (self.last_audio, data.copy())
+        if self.track_input_time:
+            # PortAudio's ADC and current time share a stream clock. Use their
+            # difference only, leaving the callback clock intact for supervision.
+            adc = getattr(timing, 'inputBufferAdcTime', 0) or 0
+            now = getattr(timing, 'currentTime', 0) or 0
+            if 0 < adc < now and math.isfinite(now):
+                age = max(0, now - adc - frames / self.rate)
+                block += (self.last_audio - age,)
+        self.blocks.put(block)
 
     def start(self):
         self.stream = sd.InputStream(device=self.device["index"], channels=1, dtype="float32",

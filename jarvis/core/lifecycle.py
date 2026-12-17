@@ -52,6 +52,9 @@ class LifecycleManager:
             self.ring.clear()
             self.pending.clear()
             self.ignore_audio_before = time.monotonic() + self.voice.config.echo_guard_seconds
+            if self.capture and getattr(self.capture, 'track_input_time', False):
+                self.capture.track_input_time = False
+                self.converter.reset()
             # Reset the acoustic detector without reopening the microphone.
             if self.detector:
                 self.detector.close()
@@ -231,9 +234,15 @@ class LifecycleManager:
             self.metrics["activations"] += 1
             if self.voice.available():
                 try:
+                    if self.voice.config.engine.startswith('groq-'):
+                        # The wake detector's filter may still hold pre-activation input.
+                        self.converter.reset()
+                        self.capture.track_input_time = True
                     self.voice.start(f'{self.machine.generation}:{self.machine.session}',self.ring.snapshot(),acoustic_activation=not manual)
                     self.machine.deadline = None
                 except Exception as exc:
+                    if self.capture:
+                        self.capture.track_input_time = False
                     self.voice.close()
                     self.log.exception('voice_start_failed_fallback_phase1')
             elif self.voice.config.enabled:
@@ -244,7 +253,8 @@ class LifecycleManager:
 
     def _audio_step(self):
         try:
-            timestamp, samples = self.capture.blocks.get(timeout=0.1)
+            block = self.capture.blocks.get(timeout=0.1)
+            timestamp, samples = block[:2]
         except queue.Empty:
             if time.monotonic() - self.capture.last_audio > 3:
                 self.metrics["capture_failures"] += 1
@@ -254,6 +264,12 @@ class LifecycleManager:
             self.metrics["dropped_blocks"] += 1
             return
         if timestamp < self.ignore_audio_before:
+            return
+        if self.voice.active and self.voice.config.engine.startswith('groq-'):
+            input_end = block[2] if len(block) > 2 else timestamp
+            pcm, end = self.converter.convert_after(samples, input_end, self.voice.activated_at)
+            if pcm:
+                self.voice.feed(pcm, end)
             return
         pcm = self.converter.convert(samples)
         if self.voice.active:

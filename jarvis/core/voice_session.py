@@ -20,6 +20,7 @@ class VoiceSessionManager:
         self.job=None
         self.active=False
         self.session_id=None
+        self.activated_at=None
         self.state='IDLE'
         self.error=initial_error
         self.last_activity=time.monotonic()
@@ -61,7 +62,7 @@ class VoiceSessionManager:
         self.job=ProcessJob(SimpleNamespace(_handle=self.process.sentinel))
 
     def start(self,session_id,preroll=b'',test_tts=False,acoustic_activation=False):
-        activated=time.monotonic()
+        self.activated_at=time.monotonic()
         self._ensure_worker()
         self.active=True
         self.session_id=str(session_id)
@@ -69,7 +70,7 @@ class VoiceSessionManager:
         self.last_progress=time.monotonic()
         self.error=None
         self.cancel_event.clear()
-        self.inbox.put_nowait(('test_tts' if test_tts else 'session',self.session_id,preroll,acoustic_activation,self.dialogue_context,activated,self.provider_budget))
+        self.inbox.put_nowait(('test_tts' if test_tts else 'session',self.session_id,preroll,acoustic_activation,self.dialogue_context,self.activated_at,self.provider_budget))
         self.metrics['sessions_opened']+=1
 
     def feed(self,pcm,timestamp):
