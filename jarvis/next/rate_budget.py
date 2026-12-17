@@ -56,8 +56,9 @@ class RateBudget:
         if not isinstance(state,dict) or type(state.get('version'))is not int or state['version']!=1:return
         if self.limit is not None or self.until>0:return  # Never replace fresher local state.
         values={k:state.get(k) for k in ('limit','remaining','reset_seconds','observed','until','input_tokens','data_bytes')}
-        if any(v is not None and (type(v) not in (int,float) or not math.isfinite(v) or not 0<=v<=10**10) for v in values.values()):return
+        if any(v is not None and (type(v) not in (int,float) or not 0<=v<=10**10) for v in values.values()):return
         if any(values[k] is not None and type(values[k])is not int for k in ('limit','remaining','input_tokens','data_bytes')):return
+        if (values['input_tokens'] is None) != (values['data_bytes'] is None):return
         if state.get('scope') not in ('tokens_minute','tokens_day','requests_minute','requests_day','request_size','unknown'):return
         now=self.clock()
         if values['observed'] is None or values['until'] is None or values['observed']>now+1 or values['until']>now+86400:return
@@ -80,6 +81,7 @@ class RateBudget:
         needed=self.input_tokens+math.ceil(max(0,data_bytes-self.data_bytes)/2)+128+completion_tokens
         if needed>self.limit:return  # Avoid rejecting large inputs on an estimate.
         if needed>available and rate>0:
+            # The estimate belongs only to this request. A shorter one may fit
+            # immediately. Only the server's Retry-After pauses every request.
             wait=(needed-available)/rate+.1
-            self.throttle(wait,'tokens_minute')
             raise ProviderError('quota',retry_after_seconds=wait,quota_scope='tokens_minute',quota_origin='admission')

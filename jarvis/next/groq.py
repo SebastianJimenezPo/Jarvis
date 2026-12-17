@@ -246,6 +246,9 @@ class GroqProvider:
                 code = {400: 'invalid_response', 401: 'authentication', 403: 'authentication',
                         404: 'model_unavailable', 408: 'timeout',413:'quota',429: 'quota'}.get(response.status, 'connection')
                 quota_scope='request_size' if response.status==413 else 'unknown'
+                if response.status == 429:
+                    # A late or interrupted error body must not lose Retry-After.
+                    self._rate_budget.throttle(retry_after, quota_scope)
                 if response.status in (400,413,429):
                     if response.status==400:phase='http_bad_request'
                     # Read only a bounded error envelope. Never retain or publish
@@ -272,7 +275,9 @@ class GroqProvider:
                     except ProviderError:raise
                     except (ValueError,OSError,http.client.HTTPException):pass
                 if code=='quota':
-                    if response.status==429:self._rate_budget.throttle(retry_after,quota_scope)
+                    if response.status == 429 and quota_scope != 'unknown':
+                        # Refine the reason without restarting the header timer.
+                        self._rate_budget.throttle(None, quota_scope)
                     raise ProviderError(code,retry_after_seconds=retry_after,quota_scope=quota_scope,quota_origin='server')
                 raise ProviderError(code)
             body = bytearray()

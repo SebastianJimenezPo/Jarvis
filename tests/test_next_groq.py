@@ -122,6 +122,77 @@ def test_token_admission_prevents_a_third_doomed_request_for_another_context():
     finally:p.close()
 
 
+def test_admission_wait_depends_on_this_requests_size_even_after_worker_restart():
+    from jarvis.next.rate_budget import RateBudget
+    now = [0.0]
+    budget = RateBudget(lambda: now[0])
+    budget.observe(RateResponse(headers={
+        'x-ratelimit-limit-tokens': '8000', 'x-ratelimit-remaining-tokens': '6200',
+        'x-ratelimit-reset-tokens': '13.5s'}))
+    budget.learn(3300, 5000, 500)
+    with pytest.raises(ProviderError) as error:
+        budget.check(6500, 2048)
+    assert error.value.quota_origin == 'admission'
+    assert error.value.retry_after_seconds == pytest.approx(4.045)
+    budget.check(5000, 2048)
+    restored = RateBudget(lambda: now[0])
+    restored.restore(budget.snapshot())
+    restored.check(5000, 2048)
+    with pytest.raises(ProviderError, match='quota'):
+        restored.check(6500, 2048)
+    now[0] += error.value.retry_after_seconds
+    restored.check(6500, 2048)
+
+
+def test_429_retry_after_survives_timeout_while_reading_optional_error_body():
+    from jarvis.next.rate_budget import RateBudget
+    now = [0.0]
+
+    class DelayedBody(RateResponse):
+        def read1(self, size):
+            now[0] = 5.0
+            return super().read1(size)
+
+    class Control:
+        deadline = time.monotonic() + 5
+        def checkpoint(self):
+            if now[0] >= 5:
+                raise ProviderError('timeout')
+
+    conn = Connection([DelayedBody(b'{}', 429, headers={'retry-after': '21'}), Response()])
+    remote = provider(conn)
+    remote._rate_budget = RateBudget(lambda: now[0])
+    try:
+        with pytest.raises(ProviderError, match='timeout'):
+            remote.interpret(request(), Control())
+        with pytest.raises(ProviderError, match='quota') as error:
+            remote.interpret(request(), RequestControl(time.monotonic() + 2))
+        assert error.value.retry_after_seconds == 16
+        assert error.value.quota_origin == 'admission' and error.value.quota_scope == 'unknown'
+        assert len(conn.requests) == 1
+        now[0] = 21.0
+        assert remote.interpret(request(), RequestControl(time.monotonic() + 2)).decision_json
+        assert len(conn.requests) == 2
+    finally:
+        remote.close()
+
+
+@pytest.mark.parametrize('missing', ['data_bytes', 'input_tokens'])
+def test_incomplete_estimate_cannot_break_the_next_turn(missing):
+    from jarvis.next.rate_budget import RateBudget
+    first = RateBudget(lambda: 0)
+    first.observe(RateResponse(headers={
+        'x-ratelimit-limit-tokens': '8000', 'x-ratelimit-remaining-tokens': '6200',
+        'x-ratelimit-reset-tokens': '13.5s'}))
+    first.learn(3300, 5000, 500)
+    state = first.snapshot()
+    del state[missing]
+    restored = RateBudget(lambda: 1)
+    restored.restore(state)
+    restored.check(5000, 2048)
+    assert restored.snapshot() is None
+
+
 @pytest.mark.parametrize('fragment,scope',[('tokens per minute','tokens_minute'),('tokens per day','tokens_day'),('requests per day','requests_day')])
 def test_retry_after_and_quota_scope_survive_runner_without_leaking_body(fragment,scope):
     from jarvis.next.rate_budget import RateBudget
